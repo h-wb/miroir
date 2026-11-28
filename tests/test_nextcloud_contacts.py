@@ -2,17 +2,17 @@
 
 HTTP is answered at the requests transport boundary (tests/carddav.py) from
 tests/fixtures/nextcloud_contacts: two address books, folded lines,
-parameters, escapes, a card that cannot be read and a response for the book
-itself. Every name, address and number is invented. The packages' use of the
+parameters, escapes, an unreadable card and a card without a UID. Every name, address and number is invented. The packages' use of the
 cards, and a build while a sync loads, are tested with the models
 (tests/test_messages_models.py).
 """
 
 import io
 import json
+import os
 import tempfile
-import time
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,13 +22,15 @@ import duckdb
 from src.analyses.catalog import PACKAGES
 from src.control.analysis import analysis_plan
 from src.control.config import ConfigurationError, parse_miroir
-from src.control.sources import destination_for, open_fetch
+from src.control.sources import open_fetch
+from src.flows.miroir import postgres_destination
 from src.integrations.checks import CheckFailed
 from src.integrations.errors import IntegrationError
-from src.integrations.nextcloud_contacts import carddav, vcard
+from src.integrations.nextcloud_contacts import carddav
 from src.integrations.registry import INTEGRATIONS
 from tests.carddav import (
     BASE_URL,
+    FIXTURES,
     HOME,
     PASSWORD,
     USERNAME,
@@ -38,10 +40,12 @@ from tests.carddav import (
 from tests.carddav import vcard as card
 
 DEFINITION = INTEGRATIONS["nextcloud_contacts"]
-SAM = "/remote.php/dav/addressbooks/users/example_user/contacts/sam-sample.vcf"
-BROKEN = "/remote.php/dav/addressbooks/users/example_user/contacts/broken.vcf"
-ROBIN = "/remote.php/dav/addressbooks/users/example_user/work%20book/robin.vcf"
-KAI = "/remote.php/dav/addressbooks/users/example_user/work%20book/kai.vcf"
+SAM = "2b6a4c1e-0001-4000-8000-000000000001"
+ROBIN = "urn:uuid:2b6a4c1e-0002-4000-8000-000000000002"
+
+
+def raw_uid(raw):
+    return "sha256:" + sha256(raw).hexdigest()
 
 
 def parse(*connections, analyses=None):
@@ -184,38 +188,39 @@ class LayersTests(unittest.TestCase):
 
 
 class DestinationTests(unittest.TestCase):
-    def test_the_connector_loads_with_insert_from_staging_and_others_as_before(self):
+    def test_the_flow_destination_resolves_the_same_environment_credentials(self):
+        from dlt.common.destination import Destination
+        from dlt.destinations.impl.postgres.configuration import (
+            PostgresClientConfiguration,
+        )
+
         credentials = {
             "host": "127.0.0.1",
+            "port": "12345",
             "database": "warehouse",
             "username": "loader",
-            "password": "",
+            "password": "synthetic",
         }
-        given = dlt.destinations.postgres(credentials=credentials)
-        (contacts,) = parse(connection()).connections
-        made = destination_for(contacts, given)
-        self.assertIsNot(made, given)
-        self.assertEqual(made.config_params["replace_strategy"], "insert-from-staging")
-        self.assertEqual(made.config_params["credentials"], credentials)
-        self.assertEqual(made.destination_type, given.destination_type)
-        # A destination by name, as the flow passes it.
-        self.assertEqual(
-            destination_for(contacts, "postgres").config_params,
-            {"replace_strategy": "insert-from-staging"},
-        )
-        (listens,) = parse(
+        with patch.dict(
+            os.environ,
             {
-                "id": "music",
-                "integration": "listenbrainz",
-                "settings": {"username": "u", "start_date": "2020-01-01T00:00:00Z"},
-                "credentials": {"access_token": {"provider": "env", "key": "UNUSED"}},
-            }
-        ).connections
-        self.assertIs(destination_for(listens, given), given)
-        self.assertEqual(
-            [i.name for i in INTEGRATIONS.values() if i.replace_strategy],
-            ["nextcloud_contacts"],
-        )
+                f"DESTINATION__POSTGRES__CREDENTIALS__{key.upper()}": value
+                for key, value in credentials.items()
+            },
+            clear=True,
+        ):
+            previous = Destination.from_reference("postgres").configuration(
+                PostgresClientConfiguration()._bind_dataset_name("synthetic")
+            )
+            actual = postgres_destination().configuration(
+                PostgresClientConfiguration()._bind_dataset_name("synthetic")
+            )
+        self.assertEqual(actual.replace_strategy, "insert-from-staging")
+        for key, expected in credentials.items():
+            self.assertEqual(str(getattr(previous.credentials, key)), expected)
+            self.assertEqual(
+                getattr(actual.credentials, key), getattr(previous.credentials, key)
+            )
 
 
 class FetchTests(unittest.TestCase):
@@ -229,12 +234,8 @@ class FetchTests(unittest.TestCase):
         pipeline = dlt.pipeline(
             pipeline_name=self.connection.binding.pipeline_name,
             pipelines_dir=str(self.root / "state"),
-            # As the runner loads it: with the connector's replace strategy.
-            destination=destination_for(
-                self.connection,
-                dlt.destinations.duckdb(
-                    credentials=str(self.root / "warehouse.duckdb")
-                ),
+            destination=dlt.destinations.duckdb(
+                credentials=str(self.root / "warehouse.duckdb")
             ),
             dataset_name=self.connection.binding.dataset_name,
         )
@@ -256,72 +257,65 @@ class FetchTests(unittest.TestCase):
             "src.integrations.nextcloud_contacts.source", "WARNING"
         ) as logs:
             self.fetch(server)
-        # A PROPFIND on the home, then a REPORT on each address book it lists.
         self.assertEqual(
             [r for r in server.requests if r[0] != "POST"],  # not dlt's telemetry
             [
                 ("PROPFIND", HOME, "1"),
-                ("REPORT", HOME + "contacts/", "1"),
-                ("REPORT", HOME + "work book/", "1"),
+                ("GET", HOME + "contacts/?export", None),
+                ("GET", HOME + "work book/?export", None),
             ],
         )
-        self.assertEqual(
+        broken, sam = (FIXTURES / "contacts.vcf").read_bytes().split(b"END:VCARD\n")[:2]
+        robin, kai = (FIXTURES / "work.vcf").read_bytes().split(b"END:VCARD\n")[:2]
+        broken, sam, robin, kai = (
+            raw + b"END:VCARD\n" for raw in (broken, sam, robin, kai)
+        )
+        self.assertCountEqual(
             self.rows(
-                "select address_book, href, etag, uid, fn, given_name, family_name, "
-                "nickname, organization, rev from cards order by address_book, href"
+                "select address_book, uid, fn, given_name, family_name, "
+                "nickname, organization, rev, vcard from cards"
             ),
             [
-                (
-                    "contacts",
-                    BROKEN,
-                    '"1111111111111111"',
-                    *(None,) * 7,
-                ),
+                ("contacts", raw_uid(broken), *(None,) * 6, broken.decode()),
                 (
                     "contacts",
                     SAM,
-                    '"0f6a1c2b3d4e5f60"',
-                    "2b6a4c1e-0001-4000-8000-000000000001",
-                    # A folded line, unfolded; escapes resolved; XML entities read.
                     "Sam Sample-Example",
                     "Sam",
                     "Sample;Exam",
                     "Sammy, the second",
                     "Example & Co, Ltd.",
-                    # Text as written, not a timestamp.
                     "2026-01-02T03:04:05Z",
-                ),
-                (
-                    "work book",
-                    KAI,
-                    '"3333333333333333"',
-                    None,
-                    None,
-                    "Kai",
-                    "",
-                    None,
-                    "Example Studio",
-                    None,
+                    sam.decode(),
                 ),
                 (
                     "work book",
                     ROBIN,
-                    '"2222222222222222"',
-                    "urn:uuid:2b6a4c1e-0002-4000-8000-000000000002",
                     "Robin Q. Sample",
                     "Robin",
                     "Sample",
                     None,
                     None,
                     None,
+                    robin.decode(),
+                ),
+                (
+                    "work book",
+                    raw_uid(kai),
+                    None,
+                    "Kai",
+                    "",
+                    None,
+                    "Example Studio",
+                    None,
+                    kai.decode(),
                 ),
             ],
         )
-        self.assertEqual(
+        self.assertCountEqual(
             self.rows(
-                "select c.href, e.value, e.types from cards__emails e "
-                "join cards c on c._dlt_id = e._dlt_parent_id "
-                "order by c.href, e._dlt_list_idx"
+                "select c.uid, e.value, e.types from cards__emails e "
+                "join cards c on c._dlt_id = e._dlt_parent_id"
             ),
             [
                 (SAM, "Sam@Example.com", "INTERNET,HOME"),
@@ -329,26 +323,18 @@ class FetchTests(unittest.TestCase):
                 (ROBIN, "robin@example.org", "work"),
             ],
         )
-        self.assertEqual(
+        self.assertCountEqual(
             self.rows(
-                "select c.href, p.value, p.types from cards__phones p "
-                "join cards c on c._dlt_id = p._dlt_parent_id "
-                "order by c.href, p._dlt_list_idx"
+                "select c.uid, p.value, p.types from cards__phones p "
+                "join cards c on c._dlt_id = p._dlt_parent_id"
             ),
             [
                 (SAM, "+1 555 555 0101", "cell,voice"),
                 (SAM, "(555) 555-0102", "WORK,VOICE"),
-                (KAI, "5555550104", "CELL"),
+                (raw_uid(kai), "5555550104", "CELL"),
                 (ROBIN, "tel:+1-555-555-0103", "cell"),
             ],
         )
-        # The raw text of every card is kept, the unreadable one too.
-        raw = dict(self.rows("select href, vcard from cards"))
-        self.assertEqual(
-            raw[BROKEN], "BEGIN:VCARD\nVERSION:3.0\nFN Missing its colon\nEND:VCARD\n"
-        )
-        self.assertIn("FN:Sam Sample-Exam\n ple\n", raw[SAM])
-        self.assertIn("ORG:Example & Co\\, Ltd.;Research\n", raw[SAM])
         self.assertEqual(
             logs.output,
             [
@@ -356,7 +342,11 @@ class FetchTests(unittest.TestCase):
                     "WARNING:src.integrations.nextcloud_contacts.source:Nextcloud "
                     "contacts: 1 of 4 cards could not be read; they are loaded "
                     "with their raw text only"
-                )
+                ),
+                (
+                    "WARNING:src.integrations.nextcloud_contacts.source:Nextcloud "
+                    "contacts: 2 of 4 cards used a raw-text UID"
+                ),
             ],
         )
 
@@ -372,29 +362,30 @@ class FetchTests(unittest.TestCase):
         )
         self.assertEqual(self.rows("select count(*) from cards__phones"), [(0,)])
 
+    def test_card_slices_keep_crlf_and_recover_after_a_missing_end_marker(self):
+        broken = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Broken\r\n"
+        good = card("next", "FN:Next").replace("\n", "\r\n")
+        self.fetch(FakeNextcloud({"contacts": [broken + good]}))
+        self.assertCountEqual(
+            self.rows("select uid, fn, vcard from cards"),
+            [(raw_uid(broken.encode()), None, broken), ("next", "Next", good)],
+        )
+
     def test_a_refused_password_fails_the_sync_and_says_so(self):
         with self.assertRaisesRegex(Exception, "refused the username or the app"):
             self.fetch(FakeNextcloud(password="another-password"))
 
-    def test_a_card_whose_data_is_not_answered_fails_and_drops_no_contact(self):
+    def test_a_failed_export_leaves_the_previous_snapshot(self):
         kept = card("kept", "FN:Kept", "EMAIL:kept@example.com")
         self.fetch(FakeNextcloud({"contacts": [kept]}))
         server = FakeNextcloud({"contacts": [kept]})
-        server.answer(
-            "REPORT",
-            HOME + "contacts/",
-            207,
-            failed_card("HTTP/1.1 500 Internal Server Error"),
-        )
-        with self.assertRaisesRegex(
-            Exception, r"did not answer a card's data \(HTTP 500\)"
-        ):
+        server.answer("GET", HOME + "contacts/?export", 410)
+        with self.assertRaisesRegex(Exception, "410"):
             self.fetch(server)
-        # The previous snapshot stands: nothing was replaced.
         self.assertEqual(self.rows("select fn from cards"), [("Kept",)])
 
     def test_a_redirect_is_an_error_and_is_never_followed(self):
-        for method, path in (("PROPFIND", HOME), ("REPORT", HOME + "contacts/")):
+        for method, path in (("PROPFIND", HOME), ("GET", HOME + "contacts/?export")):
             server = FakeNextcloud({"contacts": [card("one", "FN:One")]})
             server.answer(
                 method,
@@ -423,33 +414,24 @@ class FetchTests(unittest.TestCase):
             self.assertRaisesRegex(Exception, "answered more than"),
         ):
             self.fetch(server)
-        # Refused from its Content-Length alone.
-        large = FakeNextcloud()
-        large.answer(
-            "PROPFIND",
-            HOME,
-            207,
-            b"<x/>",
-            {"Content-Length": str(2 * carddav.MAX_ANSWER)},
-        )
-        with self.assertRaisesRegex(Exception, "more than 50 MB"):
-            self.fetch(large)
-
-
-def failed_card(status):
-    """A REPORT answer with one card whose data has the given status."""
-    return (
-        '<d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav">'
-        f"<d:response><d:href>{HOME}contacts/</d:href>"
-        "<d:propstat><d:prop><d:getetag/></d:prop>"
-        "<d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>"
-        f"<d:response><d:href>{HOME}contacts/lost.vcf</d:href>"
-        '<d:propstat><d:prop><d:getetag>"e"</d:getetag></d:prop>'
-        "<d:status>HTTP/1.1 200 OK</d:status></d:propstat>"
-        "<d:propstat><d:prop><card:address-data/></d:prop>"
-        f"<d:status>{status}</d:status></d:propstat></d:response>"
-        "</d:multistatus>"
-    ).encode()
+        # Both kinds of request are also refused from Content-Length alone.
+        for method, path, status in (
+            ("PROPFIND", HOME, 207),
+            ("GET", HOME + "contacts/?export", 200),
+        ):
+            large = FakeNextcloud()
+            large.answer(
+                method,
+                path,
+                status,
+                b"",
+                {"Content-Length": str(2 * carddav.MAX_ANSWER)},
+            )
+            with (
+                self.subTest(method=method),
+                self.assertRaisesRegex(Exception, "more than 50 MB"),
+            ):
+                self.fetch(large)
 
 
 class CheckTests(unittest.TestCase):
@@ -472,7 +454,7 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(caught.exception.rejected)
         self.assertEqual(
             str(caught.exception),
-            "Nextcloud refused the username or the app password",
+            "Nextcloud refused the username or the app password (HTTP 401)",
         )
         self.assertNotIn(PASSWORD, str(caught.exception))
 
@@ -485,41 +467,14 @@ class CheckTests(unittest.TestCase):
 
 
 class CardDAVTests(unittest.TestCase):
-    def test_every_card_without_its_data_fails_naming_the_status(self):
-        gone = (
-            f'<d:multistatus xmlns:d="DAV:"><d:response><d:href>{HOME}c/gone.vcf'
-            "</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>"
-            "</d:multistatus>"
-        ).encode()
-        no_href = (
-            b'<d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav">'
-            b"<d:response><d:propstat><d:prop><card:address-data>BEGIN:VCARD"
-            b"</card:address-data></d:prop><d:status>HTTP/1.1 200 OK</d:status>"
-            b"</d:propstat></d:response></d:multistatus>"
-        )
-        for body, status in (
-            (failed_card("HTTP/1.1 500 Internal Server Error"), "HTTP 500"),
-            (failed_card("HTTP/1.1 403 Forbidden"), "HTTP 403"),
-            (gone, "HTTP 404"),
-            (no_href, "HTTP 200"),
-        ):
-            with (
-                self.subTest(status=status),
-                self.assertRaises(IntegrationError) as caught,
-            ):
-                carddav.cards(body)
-            self.assertIn(f"({status})", str(caught.exception))
-        # The book's own response, whatever its status, is not a card.
-        self.assertEqual(
-            carddav.cards(failed_card("HTTP/1.1 200 OK"))[0].href,
-            HOME + "contacts/lost.vcf",
-        )
-
     def test_a_redirect_or_an_error_status_is_never_read(self):
         for status, expected in (
             (301, "HTTP 301, a redirect"),
             (308, "HTTP 308"),
-            (200, "HTTP 200"),
+            (206, "HTTP 206"),
+            (401, "HTTP 401"),
+            (403, "HTTP 403"),
+            (404, "HTTP 404"),
         ):
             response = requests_response(status)
             with (
@@ -543,10 +498,10 @@ class CardDAVTests(unittest.TestCase):
         )
         for body in (bomb, external):
             with self.assertRaisesRegex(IntegrationError, "document type"):
-                carddav.cards(body)
+                carddav.parse(body)
         for body in (b"not xml", b'<d:error xmlns:d="DAV:"/>'):
             with self.assertRaises(IntegrationError):
-                carddav.cards(body)
+                carddav.parse(body)
 
     def test_a_book_on_another_server_is_refused(self):
         body = (
@@ -567,56 +522,3 @@ def requests_response(status, body=b""):
     response.status_code = status
     response.raw = io.BytesIO(body)
     return response
-
-
-class VCardTests(unittest.TestCase):
-    def test_unfolding_is_linear_in_the_text(self):
-        folds = 200_000
-        text = "BEGIN:VCARD\nNOTE:x" + "\n y" * folds + "\nEND:VCARD\n"
-        started = time.monotonic()
-        (note,) = vcard.properties(text)
-        # Quadratic joining would copy about 20 GB here; linear takes well
-        # under a second.
-        self.assertLess(time.monotonic() - started, 5)
-        self.assertEqual(note.value, "x" + "y" * folds)
-
-    def test_lines_unfold_and_values_keep_what_is_written(self):
-        text = (
-            "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Lee\r\n\tExample\r\n"
-            'N:Example;Lee;;;\r\nEMAIL;PREF=1;TYPE="home,internet":LEE@EXAMPLE.ORG\r\n'
-            "TEL;TYPE=cell;TYPE=voice:+1 (555) 555-0106\r\n"
-            "NOTE:a\\nb\\\\c\\,d\\;e \\x\r\nEND:VCARD\r\n"
-        )
-        fields = vcard.read(text)
-        self.assertEqual(fields["fn"], "LeeExample")
-        self.assertEqual(
-            (fields["given_name"], fields["family_name"]), ("Lee", "Example")
-        )
-        self.assertEqual(
-            fields["emails"], [{"value": "LEE@EXAMPLE.ORG", "types": "home,internet"}]
-        )
-        self.assertEqual(
-            fields["phones"], [{"value": "+1 (555) 555-0106", "types": "cell,voice"}]
-        )
-        self.assertEqual(vcard.unescape("a\\nb\\\\c\\,d\\;e \\x"), "a\nb\\c,d;e \\x")
-        prop = vcard.content_line("X-A;LABEL=\"x: ^'y^' ^^ ^n\";Q=1,2:v:w")
-        self.assertEqual(prop.value, "v:w")
-        self.assertEqual(prop.params, {"LABEL": ['x: "y" ^ \n'], "Q": ["1", "2"]})
-
-    def test_what_is_not_one_card_is_refused(self):
-        for text in (
-            "",
-            "FN:No card",
-            "BEGIN:VCARD\nFN:Unfinished\n",
-            " BEGIN:VCARD\nEND:VCARD",
-            "BEGIN:VCARD\nFN without a colon\nEND:VCARD",
-            "BEGIN:VCARD\nF N:Space\nEND:VCARD",
-            'BEGIN:VCARD\nX;P="open:value\nEND:VCARD',
-            "BEGIN:VCARD\nBEGIN:VCARD\nEND:VCARD\nEND:VCARD",
-        ):
-            with self.subTest(text=text), self.assertRaises(vcard.VCardError):
-                vcard.read(text)
-
-
-if __name__ == "__main__":
-    unittest.main()

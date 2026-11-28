@@ -26,12 +26,17 @@ same names to every device's messages, with no Mac in the loop.
 
 **A pulled connector, `nextcloud_contacts`**, loads the address books over
 CardDAV ([Nextcloud contacts](../sources/nextcloud-contacts.md)): all the books
-the configured user can see, one row per card with its raw text and the fields
+the configured user can see. One `PROPFIND` lists the books, then a Nextcloud
+`GET ?export` fetches each one. `vobject` reads the cards independently so an
+unreadable card keeps its raw text without stopping the rest of the export.
+There is one row per card, keyed by (`address_book`, `uid`), with the original
+export slice and the fields
 extracted as written (`uid`, `fn`, the parts of `N`, `nickname`, the first part
 of `ORG`, `rev`, every email and phone with its types). Nothing is normalised or
 matched in Python (the *ELT* rule of the
 [package split](2026-11-25-package-split.md#elt)). The base URL is connection
 configuration: in the installation an in-cluster address the operator sets.
+A missing or unreadable UID is replaced by a key hashed from the raw card.
 
 **Replace, not merge.** Each sync is a snapshot of the address books, so a
 deleted contact is gone at the next sync. Old names are not history worth
@@ -40,13 +45,11 @@ keeping, unlike messages, and a merge would keep a deleted card for ever.
 **The replacement is atomic for readers.** dlt's default replace on Postgres,
 `truncate-and-insert`, empties the tables when a load starts; the messages
 package builds about every ten minutes while Messages arrive, so a build during
-a sync would publish every contact without a name. The connector declares
-`insert-from-staging` (a new `replace_strategy` field of a connector's
-definition, which the runner gives dlt for that connection's loads): the
+a sync would publish every contact without a name. The flow's Postgres
+destination uses `replace_strategy="insert-from-staging"`: the
 snapshot is loaded beside the tables and swapped into `cards` and its child
 tables in one transaction. For the same reason the sync fails, rather than
-load an address book with a card missing, when the server does not answer a
-card's data.
+drop a book's contacts, when its export request fails.
 
 **Names come from Nextcloud only.** The `messages` and `timeline` packages get
 an optional input role `contacts`, accepting a `nextcloud_contacts` connection.
@@ -57,7 +60,7 @@ collector's `names` option stays; turning it off is the installation's choice.
 **Contacts are their own source; one model meets Messages.** The staging
 models of the address book know nothing of Messages:
 `stg_nextcloud_contacts__cards` gives each card its name (the `contact_name`
-macro: given and family names, else nickname, else organization, else `FN`) and
+macro: nickname, else given and family names, else organization, else `FN`) and
 `stg_nextcloud_contacts__addresses` each email and phone as written. Matching
 is one intermediate model, `int_messages__contact_names`: each address is a
 handle under `messages_address`, as before, and the messages package and the

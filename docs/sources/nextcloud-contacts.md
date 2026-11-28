@@ -26,17 +26,17 @@ longer need a Mac
 
 ## Extraction
 
-Two CardDAV requests, with Basic authentication:
+Two kinds of HTTP request, with Basic authentication:
 
 1. A `PROPFIND` of depth 1 on `{url}/remote.php/dav/addressbooks/users/{username}/`
    lists the address books: every child whose `resourcetype` is `addressbook`.
    That includes the books Nextcloud makes itself when they are there (recently
    contacted, the instance's system address book): every book the user sees
    counts.
-2. Per book, an `addressbook-query` `REPORT` of depth 1 asks for every card's
-   `getetag` and `address-data`.
+2. One `GET {book url}?export` per book returns all its cards as `text/vcard`
+   via Nextcloud's `VCFExportPlugin`.
 
-The answers are read with the standard library's XML parser and any document
+The PROPFIND answer is read with the standard library's XML parser and any document
 type declaration is refused, so no entity is ever expanded. Requests go through
 dlt's HTTP client, as the other pulled connectors' do: its timeout (60 s) and
 its retries of server errors. The password goes to `url` only:
@@ -46,17 +46,13 @@ its retries of server errors. The password goes to `url` only:
   or scheme. A book listed on another server is refused.
 - An answer is read in chunks and refused past 50 MB (`MAX_ANSWER`), or at once
   when its `Content-Length` says more.
-- A card the REPORT does not answer the data of (its `address-data` in a
-  propstat other than 200, a response of 404 or 500) fails the sync, naming the
-  status. The load replaces the address book, so skipping it would delete that
-  contact. Only the response for the book itself is skipped.
+- An HTTP error fails the sync and names the status. Skipping a failed book
+  would delete its contacts from the snapshot.
 
-A small reader in the connector (`vcard.py`) unfolds the lines, reads each
-property's group, parameters (quoted, comma-separated, RFC 6868's `^` escapes,
-vCard 2.1's bare types) and value, and resolves the text escapes (`\n`, `\\`,
-`\,`, `\;`). A maintained library was not added for this: the connector needs
-eight fields as written, and the reader is a hundred lines with tests.
-Quoted-printable values of vCard 2.1 are kept as written, not decoded.
+The connector slices the export at `BEGIN:VCARD` and `END:VCARD` lines and
+reads each card with `vobject.readComponents`. A malformed card cannot stop
+the parser from reading the next one. The raw text is the original export
+slice, including its line endings and folds, not a reserialization.
 
 Values are extracted as written: nothing is normalised, matched or dropped in
 Python. Matching an address to a person, the name rule and ambiguity are dbt's
@@ -66,10 +62,10 @@ Python. Matching an address to a person, the name rule and ambiguity are dbt's
 
 One resource, `cards`, with write disposition `replace`: each sync is a snapshot
 of the address books, so a deleted contact disappears at the next sync. Its
-primary key is (`address_book`, `href`).
+primary key is (`address_book`, `uid`).
 
-The connector loads with dlt's `insert-from-staging` replace strategy
-(`replace_strategy` on its definition): a sync writes the new snapshot to the
+The flow's Postgres destination sets dlt's `replace_strategy` to
+`insert-from-staging`: a sync writes the new snapshot to the
 dataset's `_staging` dataset, then replaces `cards` and both child tables from
 it in one transaction. A reader, such as a messages build while a sync loads,
 sees the whole previous snapshot or the whole new one, never empty tables. A
@@ -79,14 +75,14 @@ load.
 
 | Table | Columns |
 | --- | --- |
-| `cards` | `address_book` (the book's path name, such as `contacts`), `href` (the card's, as Nextcloud gives it), `etag`, `uid`, `fn`, `given_name` and `family_name` (the second and first parts of `N`), `nickname`, `organization` (the first part of `ORG`), `rev`, and `vcard`, the card's raw text |
+| `cards` | `address_book` (the book's path name, such as `contacts`), `uid`, `fn`, `given_name` and `family_name` (the second and first parts of `N`), `nickname`, `organization` (the first part of `ORG`), `rev`, and `vcard`, the card's raw text |
 | `cards__emails` | One row per `EMAIL` of a card: `value`, `types` (its `TYPE` values joined by commas, as written), `_dlt_parent_id` (the card's `_dlt_id`), `_dlt_list_idx` |
 | `cards__phones` | The same for each `TEL` |
 
-Every column is text: a `REV` that looks like a time stays as written. A card
-that cannot be read (not one `BEGIN:VCARD` … `END:VCARD`, a line without a
-value) is still loaded with its raw `vcard` and null fields, and the sync's log
-says how many there were.
+Every contact field is text: a `REV` that looks like a time stays as written.
+Unreadable cards keep their raw `vcard` and have null extracted fields. Any
+card without a usable `UID`, including unreadable cards, gets a `sha256:` key
+from its raw text. The sync logs both counts.
 
 ## Settings and credentials
 
@@ -118,8 +114,8 @@ flowchart LR
 ```
 
 - `stg_nextcloud_contacts__cards`: one row per card, `card_id`, `address_book`,
-  `href`, `uid` and its `display_name`: its first and last name, else its
-  nickname, else its organization, else its `FN` (the `contact_name` macro in
+  `uid` and its `display_name`: its nickname, else its first and last
+  name, else its organization, else its `FN` (the `contact_name` macro in
   `dbt/macros/contacts.sql`), null when it has none.
 - `stg_nextcloud_contacts__addresses`: one row per email and phone of a card,
   as written: `card_id`, `kind` (`email` or `phone`), `value`, `types`.

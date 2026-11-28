@@ -97,7 +97,4 @@ DEFINITION = IntegrationDefinition(
         open_fetch,
     ),
     check=checks.nextcloud_contacts,
-    # A build while a sync loads must still see the previous cards: the swap is
-    # one transaction (docs/sources/nextcloud-contacts.md).
-    replace_strategy="insert-from-staging",
 )

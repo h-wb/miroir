@@ -29,27 +29,6 @@ def open_fetch(
         yield source.with_resources(*resources) if resources else source
 
 
-def destination_for(connection: ResolvedConnection, destination: Any) -> Any:
-    """The destination a connection loads into: the run's, with the replace
-    strategy its connector declares. A destination instance is made again with
-    its own arguments and the strategy (dlt ignores arguments given beside an
-    instance); a name or a module reference is resolved with it."""
-    strategy = connection.integration.replace_strategy
-    if strategy is None:
-        return destination
-    from dlt.common.destination.reference import Destination
-
-    if isinstance(destination, Destination):
-        return type(destination)(
-            **{
-                **destination.config_params,
-                **destination.caps_params,
-                "replace_strategy": strategy,
-            }
-        )
-    return Destination.from_reference(destination, replace_strategy=strategy)
-
-
 @contextmanager
 def open_import(
     connection: ResolvedConnection,

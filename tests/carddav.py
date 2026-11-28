@@ -1,7 +1,7 @@
 """A synthetic Nextcloud CardDAV server at the requests transport boundary.
 
 `with FakeNextcloud(...).patch():` routes every requests session to it. It answers the
-PROPFIND on the address book home and each book's REPORT, from the recorded
+PROPFIND on the address book home and each book's export GET, from the recorded
 synthetic answers in tests/fixtures/nextcloud_contacts or from cards given as
 vCard text. Every name, address and number is invented.
 """
@@ -10,7 +10,6 @@ import io
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote, unquote, urlsplit
-from xml.sax.saxutils import escape
 
 import requests
 from requests.hooks import dispatch_hook
@@ -73,20 +72,6 @@ def books_answer(names):
     )
 
 
-def cards_answer(name, cards):
-    return multistatus(
-        *(
-            f"<d:response><d:href>{HOME}{quote(name)}/card-{n}.vcf</d:href>"
-            + _propstat(
-                f'<d:getetag>"etag-{n}"</d:getetag>'
-                f"<card:address-data>{escape(text)}</card:address-data>"
-            )
-            + "</d:response>"
-            for n, text in enumerate(cards)
-        )
-    )
-
-
 class FakeNextcloud:
     """Answers by path; `requests` records (method, path, Depth) of each call."""
 
@@ -94,19 +79,17 @@ class FakeNextcloud:
         if books is None:  # the recorded answers
             self.answers = {
                 ("PROPFIND", HOME): (FIXTURES / "propfind.xml").read_bytes(),
-                ("REPORT", HOME + "contacts/"): (
-                    FIXTURES / "report_contacts.xml"
+                ("GET", HOME + "contacts/?export"): (
+                    FIXTURES / "contacts.vcf"
                 ).read_bytes(),
-                ("REPORT", HOME + "work book/"): (
-                    FIXTURES / "report_work.xml"
+                ("GET", HOME + "work book/?export"): (
+                    FIXTURES / "work.vcf"
                 ).read_bytes(),
             }
         else:
             self.answers = {("PROPFIND", HOME): books_answer(books).encode()}
             for name, cards in books.items():
-                self.answers[("REPORT", f"{HOME}{name}/")] = cards_answer(
-                    name, cards
-                ).encode()
+                self.answers[("GET", f"{HOME}{name}/?export")] = "".join(cards).encode()
         # The password this server accepts.
         self.authorization = (
             requests.Request("GET", BASE_URL, auth=(USERNAME, password))
@@ -134,6 +117,8 @@ class FakeNextcloud:
     def send(self, request, **kwargs):
         parts = urlsplit(request.url)
         path = unquote(parts.path)
+        if parts.query:
+            path += "?" + parts.query
         self.requests.append((request.method, path, request.headers.get("Depth")))
         self.options.append((kwargs.get("allow_redirects"), kwargs.get("stream")))
         response = requests.Response()
@@ -151,8 +136,13 @@ class FakeNextcloud:
             response.status_code = 401
             response._content = b"<?xml version='1.0'?><error/>"
         else:
-            response.status_code = 207
-            response.headers["Content-Type"] = "application/xml; charset=utf-8"
+            is_export = request.method == "GET"
+            response.status_code = 200 if is_export else 207
+            response.headers["Content-Type"] = (
+                "text/vcard; charset=utf-8"
+                if is_export
+                else "application/xml; charset=utf-8"
+            )
             response._content = body
         # As a transport answers: the body is read from `raw`, streamed or not.
         response.raw = io.BytesIO(response._content)

@@ -18,7 +18,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-import dlt
 import psycopg2
 from dlt.destinations.insert_job_client import InsertValuesLoadJob
 from dlt.destinations.job_client_impl import SqlLoadJob
@@ -28,6 +27,7 @@ from src.control.artifacts import submit_artifact
 from src.control.config import parse_miroir
 from src.control.operations import MetadataStore
 from src.control.runner import import_artifact
+from src.flows.miroir import postgres_destination
 from src.flows.transform import build_connection_models
 from src.integrations.apple_messages.formats import FIELDS
 from tests.carddav import connection as nextcloud
@@ -301,6 +301,8 @@ CARDS = {
         # Only a formatted name; no name at all; not a card.
         vcard("formatted", "FN:Only Formatted", "EMAIL:formatted@example.com"),
         vcard("nameless", "EMAIL:nameless@example.com"),
+        # A nickname wins over the first and last name.
+        vcard("sam", "N:Sample;Sam;;;", "NICKNAME:Sammy", "EMAIL:sammy@example.com"),
         "BEGIN:VCARD\nFN without a colon\nEMAIL:broken@example.com\nEND:VCARD\n",
     ],
     # Alex again, with the same name: kept.
@@ -399,15 +401,7 @@ class MessagesModelsTests(unittest.TestCase):
     def execution(cls):
         return {
             "store": cls.store,
-            "destination": dlt.destinations.postgres(
-                credentials={
-                    "host": "127.0.0.1",
-                    "port": cls.port,
-                    "database": "postgres",
-                    "username": getpass.getuser(),
-                    "password": "",
-                }
-            ),
+            "destination": postgres_destination(),
             "resolve_credentials": lambda c: {},
             "pipelines_dir": str(cls.root / "dlt"),
             "transform": build_connection_models,
@@ -477,9 +471,9 @@ class MessagesModelsTests(unittest.TestCase):
             self.query(
                 "select display_name from "
                 f"{namespace}_staging.stg_nextcloud_contacts__cards "
-                "where uid in ('jordan-1', 'jordan-2', 'nameless') order by uid"
+                "where uid in ('jordan-1', 'jordan-2', 'nameless', 'sam') order by uid"
             ),
-            [("Jordan Example",), ("Jordan Sample",), (None,)],
+            [("Jordan Example",), ("Jordan Sample",), (None,), ("Sammy",)],
         )
         # Where contacts meet Messages: a name per handle.
         self.assertEqual(
@@ -497,6 +491,7 @@ class MessagesModelsTests(unittest.TestCase):
                 ("formatted@example.com", "Only Formatted"),
                 # In lower case, as Messages' handle is matched.
                 (QUINN_LOWER, "Quinn Sample"),
+                ("sammy@example.com", "Sammy"),
                 # Jordan is named twice, differently: no name. A card with no
                 # name, and one that is not a card, name nobody.
             ],
