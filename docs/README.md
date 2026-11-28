@@ -29,6 +29,7 @@ What is deployed and how to operate it:
 | [Architecture](architecture.md) | Which part of the code does what, who may import whom, where a new thing goes |
 | [Decisions](miroir/decisions.md) | Why it is built this way, numbered |
 | [The package split](decisions/2026-11-25-package-split.md) | The parts the code is split into, their contracts and the order of the move (2026-11-25) |
+| [Contact names come from Nextcloud](decisions/2026-11-28-nextcloud-contacts.md) | The address books loaded raw over CardDAV for contact names, in place of the collector's (2026-11-28) |
 | [Writing an integration](miroir/integrations.md) | How a connector is written and tested |
 | [Observability](observability.md) | How Miroir tells a quiet source from a broken one; metrics and alert rules |
 | [Operations](operations.md) | Adding a device source or an analysis, commands from a checkout, symptoms and failures seen |
@@ -53,6 +54,7 @@ interface edits: read them there, or with `miroir connections`.
 | [Browser history](sources/browser-history.md) | Zen or Firefox history: collector batches or a Places snapshot | [`browser_history`](../src/integrations/browser_history/) | `zen_history` | `zen_*` | `browser`, `timeline` |
 | [ScreenMemory](sources/screenmemory.md) | Screen text, front app, screenshots as media | [`screenmemory`](../src/integrations/screenmemory/) | `screenmemory` | `frames`, `app_usage` | `timeline` |
 | [Apple Messages](sources/apple-messages.md) | Messages, chats, contacts, attachments as media | [`apple_messages`](../src/integrations/apple_messages/) | `apple_messages` | `messages`, `chats`, `handles`, `attachments`, … | `messages` |
+| [Nextcloud contacts](sources/nextcloud-contacts.md) | Every card of the address books, over CardDAV | [`nextcloud_contacts`](../src/integrations/nextcloud_contacts/) | | `cards`, `cards__emails`, `cards__phones` | `messages`, `timeline` (contact names) |
 
 Each source's handbook page says what it is and why it is kept. No connector
 reads location history.

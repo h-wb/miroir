@@ -17,6 +17,9 @@ sources:
       - name: chat_messages
       - name: message_attachments
       - name: chat_handles
+      # Address book names the collector matched to handles (decision 038
+      # follow-up). Kept as a raw table; no model reads it since names come
+      # from Nextcloud (docs/decisions/2026-11-28-nextcloud-contacts.md).
       - name: contacts
       # Written by the derive worker (decision 040); absent until a kind of this
       # connector is derived. The timeline joins it to attachments.
@@ -69,3 +72,11 @@ sources:
       # Written by the derive worker (decision 040); absent until its first run.
       - name: media_objects
       - name: _dlt_loads
+  # Nextcloud address books over CardDAV (nextcloud_contacts connector): one row
+  # per card, replaced each sync, its emails and phones in child tables.
+  - name: nextcloud_contacts
+    schema: "{{ var('miroir_sources', {}).get('nextcloud_contacts', 'nextcloud_contacts_data') }}"
+    tables:
+      - name: cards
+      - name: cards__emails
+      - name: cards__phones

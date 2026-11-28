@@ -1,6 +1,7 @@
 """The messages analysis package, built by dbt on a disposable Postgres.
 
-Every row is invented: example.com addresses and 555 numbers. Set
+Every row is invented: example.com addresses and 555 numbers. Contact names
+come from a synthetic Nextcloud address book (tests/carddav.py). Set
 MIROIR_TEST_POSTGRES_BIN to an installed Postgres bin directory, or put
 initdb/pg_ctl on PATH.
 """
@@ -19,6 +20,8 @@ from unittest.mock import patch
 
 import dlt
 import psycopg2
+from dlt.destinations.insert_job_client import InsertValuesLoadJob
+from dlt.destinations.job_client_impl import SqlLoadJob
 
 from src.control.analysis import analysis_plan
 from src.control.artifacts import submit_artifact
@@ -27,6 +30,8 @@ from src.control.operations import MetadataStore
 from src.control.runner import import_artifact
 from src.flows.transform import build_connection_models
 from src.integrations.apple_messages.formats import FIELDS
+from tests.carddav import connection as nextcloud
+from tests.carddav import sync, vcard
 from tests.postgres import start_postgres
 
 ALEX, SAM, ROBIN, KAI, LEE = (
@@ -163,9 +168,9 @@ FIXTURE = [
     *chat(
         UNSTYLED, "chat333", ALEX, ROBIN, KAI, LEE, SAM, style=None, service="iMessage"
     ),
-    contact(ALEX, first_name="Alex", last_name="Example"),
-    contact(ROBIN, first_name="Robin", last_name="Sample", organization="Example Co"),
-    contact(KAI, nickname="Kai"),
+    # Names the collector matched: kept in the raw table, read by no model.
+    contact(ALEX, first_name="Ignored", last_name="Name"),
+    contact(LEE, first_name="Lee", last_name="Ignored"),
     # Direct with Alex: 23:30 local on the 9th, then after midnight on the 10th.
     *message("a1", 0, DIRECT[0], handle=ALEX, text="hello there"),
     *message("a2", 40, DIRECT[1], me=True, handle=ALEX, service="SMS", text="￼"),
@@ -236,7 +241,6 @@ FIXTURE = [
     # without its country code.
     *chat("iMessage;-;" + QUINN, QUINN, QUINN),
     *chat("iMessage;-;" + QUINN_LOWER, QUINN_LOWER, QUINN_LOWER),
-    contact(QUINN, first_name="Quinn", last_name="Sample"),
     *message("q1", 800, "iMessage;-;" + QUINN, handle=QUINN),
     *message("q2", 805, "iMessage;-;" + QUINN_LOWER, me=True, handle=QUINN_LOWER),
     *chat("SMS;-;5555550113", "5555550113", "5555550113"),
@@ -275,6 +279,39 @@ FIXTURE = [
 ]
 
 
+# The address book, in two Nextcloud books: where names come from.
+CONTACTS = "messages_contacts"
+CARDS = {
+    "contacts": [
+        # A number written with spaces and its country code.
+        vcard("alex", "FN:Alex", "N:Example;Alex;;;", "TEL;TYPE=cell:+1 555 555 0101"),
+        vcard(
+            "robin",
+            "FN:Dr. Robin Sample",
+            "N:Sample;Robin;;Dr.;",
+            "ORG:Example Co",
+            "TEL;TYPE=work:(555) 555-0102",
+        ),
+        vcard("kai", "FN:K.", "NICKNAME:Kai", "TEL:555-555-0103"),
+        # An address in another case.
+        vcard("quinn", "N:Sample;Quinn;;;", "EMAIL;TYPE=home:QUINN@EXAMPLE.COM"),
+        # Two cards give Jordan two names: Jordan gets none.
+        vcard("jordan-1", "N:Example;Jordan;;;", "TEL:" + JORDAN),
+        vcard("jordan-2", "N:Sample;Jordan;;;", "TEL:" + JORDAN),
+        # Only a formatted name; no name at all; not a card.
+        vcard("formatted", "FN:Only Formatted", "EMAIL:formatted@example.com"),
+        vcard("nameless", "EMAIL:nameless@example.com"),
+        "BEGIN:VCARD\nFN without a colon\nEMAIL:broken@example.com\nEND:VCARD\n",
+    ],
+    # Alex again, with the same name: kept.
+    "shared": [
+        vcard(
+            "alex-2", "N:Example;Alex;;;", "TEL:15555550101", "EMAIL:alex@example.com"
+        )
+    ],
+}
+
+
 class MessagesModelsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -305,6 +342,7 @@ class MessagesModelsTests(unittest.TestCase):
         cls.miroir = cls.configuration("messages", "messages_unnamed")
         cls.plan = analysis_plan(cls.miroir.analyses[0])
         cls.outcome = cls.load("messages", FIXTURE)
+        cls.contacts = sync(cls.miroir, CONTACTS, CARDS, **cls.execution())
 
     @classmethod
     def configuration(cls, *ids):
@@ -314,14 +352,19 @@ class MessagesModelsTests(unittest.TestCase):
                     "schema_version": 1,
                     "id": "messages_tests",
                     "connections": [
-                        {"id": i, "integration": "apple_messages", "settings": {}}
-                        for i in ids
+                        *(
+                            {"id": i, "integration": "apple_messages", "settings": {}}
+                            for i in ids
+                        ),
+                        nextcloud(CONTACTS),
                     ],
+                    # The first analysis takes its names from the address book.
                     "analyses": [
                         {
                             "id": i,
                             "package": "messages",
-                            "inputs": {"messages": i},
+                            "inputs": {"messages": i}
+                            | ({"contacts": CONTACTS} if i == ids[0] else {}),
                             "timezone": "America/Toronto",
                         }
                         for i in ids
@@ -331,27 +374,32 @@ class MessagesModelsTests(unittest.TestCase):
         )
 
     @classmethod
-    def load(cls, connection_id, records):
+    def load(cls, connection_id, records, miroir=None):
+        miroir = miroir or cls.miroir
         path = write_batch(
             Path(tempfile.mkdtemp(dir=cls.root)) / "batch.jsonl.gz", records
         )
-        connection = next(
-            c for c in cls.miroir.connections if c.config.id == connection_id
-        )
+        connection = next(c for c in miroir.connections if c.config.id == connection_id)
         artifact, _ = submit_artifact(
-            cls.miroir,
+            miroir,
             connection,
             path,
             store=cls.store,
             root=cls.root / "artifacts",
         )
         return import_artifact(
-            cls.miroir,
+            miroir,
             connection_id,
             artifact["id"],
             origin="local",
-            store=cls.store,
-            destination=dlt.destinations.postgres(
+            **cls.execution(),
+        )
+
+    @classmethod
+    def execution(cls):
+        return {
+            "store": cls.store,
+            "destination": dlt.destinations.postgres(
                 credentials={
                     "host": "127.0.0.1",
                     "port": cls.port,
@@ -360,10 +408,10 @@ class MessagesModelsTests(unittest.TestCase):
                     "password": "",
                 }
             ),
-            resolve_credentials=lambda c: {},
-            pipelines_dir=str(cls.root / "dlt"),
-            transform=build_connection_models,
-        )
+            "resolve_credentials": lambda c: {},
+            "pipelines_dir": str(cls.root / "dlt"),
+            "transform": build_connection_models,
+        }
 
     def query(self, sql):
         with (
@@ -402,6 +450,144 @@ class MessagesModelsTests(unittest.TestCase):
             )
         )
         self.assertEqual(upgraded.analyses[0].package.id, "messages")
+
+    def test_names_come_from_the_address_book_by_the_matching_rule(self):
+        self.assertEqual(
+            (self.contacts.ingestion, self.contacts.transformation),
+            ("succeeded", "succeeded"),
+        )
+        namespace = self.plan.variables["miroir_namespace"]
+        # The address book's own staging: its cards and addresses as written,
+        # with no rule of Messages.
+        self.assertEqual(
+            self.query(
+                "select c.uid, c.display_name, a.kind, a.value, a.types from "
+                f"{namespace}_staging.stg_nextcloud_contacts__cards c "
+                f"join {namespace}_staging.stg_nextcloud_contacts__addresses a "
+                "using (card_id) where c.uid in ('alex', 'quinn', 'formatted') "
+                "order by 1, 3, 4"
+            ),
+            [
+                ("alex", "Alex Example", "phone", "+1 555 555 0101", "cell"),
+                ("formatted", "Only Formatted", "email", "formatted@example.com", None),
+                ("quinn", "Quinn Sample", "email", "QUINN@EXAMPLE.COM", "home"),
+            ],
+        )
+        self.assertEqual(
+            self.query(
+                "select display_name from "
+                f"{namespace}_staging.stg_nextcloud_contacts__cards "
+                "where uid in ('jordan-1', 'jordan-2', 'nameless') order by uid"
+            ),
+            [("Jordan Example",), ("Jordan Sample",), (None,)],
+        )
+        # Where contacts meet Messages: a name per handle.
+        self.assertEqual(
+            self.query(
+                "select handle, display_name from "
+                f"{namespace}_intermediate.int_messages__contact_names order by 1"
+            ),
+            [
+                # Two cards, one name; the number as messages_address has it.
+                (key(ALEX), "Alex Example"),
+                (key(ROBIN), "Robin Sample"),
+                (key(KAI), "Kai"),
+                ("alex@example.com", "Alex Example"),
+                # FN when the card has no other name.
+                ("formatted@example.com", "Only Formatted"),
+                # In lower case, as Messages' handle is matched.
+                (QUINN_LOWER, "Quinn Sample"),
+                # Jordan is named twice, differently: no name. A card with no
+                # name, and one that is not a card, name nobody.
+            ],
+        )
+
+    def test_a_build_while_the_address_book_loads_sees_a_whole_snapshot(self):
+        # The messages package builds about every 10 minutes while the address
+        # book syncs: a build at any moment of a sync's load must find the
+        # previous names or the new ones, never none (insert-from-staging).
+        alex_chat = "iMessage;-;" + ALEX
+        miroir = parse_miroir(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "id": "messages_window",
+                    "connections": [
+                        {"id": "mw", "integration": "apple_messages", "settings": {}},
+                        nextcloud("cw"),
+                    ],
+                    "analyses": [
+                        {
+                            "id": "mw",
+                            "package": "messages",
+                            "inputs": {"messages": "mw", "contacts": "cw"},
+                            "timezone": "America/Toronto",
+                        }
+                    ],
+                }
+            )
+        )
+        self.load(
+            "mw",
+            [*chat(alex_chat, ALEX, ALEX), *message("w1", 0, alex_chat, handle=ALEX)],
+            miroir,
+        )
+        plan = analysis_plan(miroir.analyses[0])
+        intermediate = f"{plan.variables['miroir_namespace']}_intermediate"
+
+        def names():
+            # The view a build reads, read live at this moment of the load.
+            return self.query(
+                "select handle, display_name from "
+                f"{intermediate}.int_messages__contact_names order by 1"
+            )
+
+        def book(given):
+            card = vcard("alex", f"N:Example;{given};;;", "EMAIL:alex@example.com")
+            return {"contacts": [card.replace("END:VCARD", f"TEL:{ALEX}\nEND:VCARD")]}
+
+        sync(miroir, "cw", book("Alex"), **self.execution())
+        before = [(key(ALEX), "Alex Example"), ("alex@example.com", "Alex Example")]
+        self.assertEqual(names(), before)
+        seen = []
+        insert, swap = InsertValuesLoadJob.run, SqlLoadJob.run
+
+        def inserting(job):
+            seen.append(("insert", job._load_table["name"], names()))
+            insert(job)
+
+        def swapping(job):
+            swap(job)
+            seen.append(("swapped", job._load_table["name"], names()))
+
+        with (
+            patch.object(InsertValuesLoadJob, "run", inserting),
+            patch.object(SqlLoadJob, "run", swapping),
+        ):
+            outcome = sync(miroir, "cw", book("Alexandra"), **self.execution())
+        self.assertEqual(
+            (outcome.ingestion, outcome.transformation), ("succeeded", "succeeded")
+        )
+        after = [
+            (key(ALEX), "Alexandra Example"),
+            ("alex@example.com", "Alexandra Example"),
+        ]
+        # The rows of every card table were written while the previous names
+        # stood; the swap gave the new ones at once, before dlt listed the load
+        # as complete.
+        written = {table for kind, table, _ in seen if kind == "insert"}
+        self.assertLessEqual({"cards", "cards__emails", "cards__phones"}, written)
+        self.assertTrue(
+            all(found == before for kind, _, found in seen if kind == "insert"), seen
+        )
+        self.assertIn(("swapped", "cards", after), seen)
+        self.assertEqual(names(), after)
+        self.assertEqual(
+            self.query(
+                f"select display_name from {self.relation('conversations', plan)}"
+            ),
+            [("Alexandra Example",)],
+        )
 
     def test_conversations_are_keyed_by_person_and_named(self):
         rows = self.query(
@@ -656,7 +842,7 @@ class MessagesModelsTests(unittest.TestCase):
             self.miroir.analyses[0].package.min_build_interval, timedelta(minutes=10)
         )
 
-    def test_builds_without_contacts_handles_or_chats(self):
+    def test_builds_without_the_address_book_handles_or_chats(self):
         records = [
             *chat("iMessage;-;" + ALEX, ALEX),
             *message("x1", 0, "iMessage;-;" + ALEX, handle=ALEX),
@@ -679,8 +865,12 @@ class MessagesModelsTests(unittest.TestCase):
             f"messages_sent, messages_received from {self.relation('conversations', plan)}"
         )
         self.assertEqual(self.query(conversations), expected)
-        # An empty contacts table, as when names were never matched.
-        self.query(f"create table {raw}.contacts (handle text, first_name text)")
+        # The collector's names are no longer read: names come from the
+        # address book, which this analysis does not link.
+        self.query(
+            f"create table {raw}.contacts (handle text, first_name text);"
+            f"insert into {raw}.contacts values ('{ALEX}', 'Alex')"
+        )
         build_connection_models(plan)
         self.assertEqual(self.query(conversations), expected)
         self.assertEqual(

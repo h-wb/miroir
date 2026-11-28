@@ -37,9 +37,12 @@ from src.integrations.apple_messages.source import _timestamp
 from src.media.config import MediaConfig
 from src.media.derive import DERIVE_VERSION, MediaWriter
 from src.viewer.reader import SEARCH_CHARACTERS, search_vector
+from tests.carddav import connection as nextcloud
+from tests.carddav import sync, vcard
 from tests.test_messages_models import (
     ALEX,
     BOOK,
+    CARDS,
     DIRECT,
     FIXTURE,
     KAI,
@@ -91,6 +94,8 @@ MESSAGE_COLUMNS = (
 
 
 def configuration(analyses, connections=("m",), others=(), miroir_id=MIROIR):
+    """Apple Messages connections, others of their integration, and the address
+    book `c` (Nextcloud), which an analysis links as its contacts or not."""
     return parse_miroir(
         json.dumps(
             {
@@ -105,6 +110,7 @@ def configuration(analyses, connections=("m",), others=(), miroir_id=MIROIR):
                         {"id": c, "integration": integration, "settings": {}}
                         for c, integration in others
                     ),
+                    nextcloud("c"),
                 ],
                 "analyses": analyses,
             }
@@ -122,11 +128,16 @@ def timeline(analysis_id, inputs=None, reader_role=None, zone=ZONE):
     }
 
 
-def messages_package(analysis_id, connection="m"):
+# Messages, with names from the address book `c`.
+NAMED = {"messages": "m", "contacts": "c"}
+
+
+def messages_package(analysis_id, connection="m", contacts=None):
     return {
         "id": analysis_id,
         "package": "messages",
-        "inputs": {"messages": connection},
+        "inputs": {"messages": connection}
+        | ({"contacts": contacts} if contacts else {}),
         "timezone": ZONE,
     }
 
@@ -187,6 +198,7 @@ def connector_dates_project(root):
     return project
 
 
+ALEX_CARD = vcard("alex", "N:Example;Alex;;;", "TEL:" + ALEX)
 EDGE = "+15555550120"
 EDGE_CHAT = "iMessage;-;" + EDGE
 SECONDS = apple(at(1200)) // 10**9
@@ -265,6 +277,13 @@ class TimelineMessagesFixture(TimelineBuildFixture):
         """One Apple Messages batch, loaded and built as a delivery is."""
         path = write_batch(Path(mkdtemp(dir=self.root)) / "batch.jsonl.gz", records)
         self.send(miroir, connection_id, path.read_bytes())
+
+    def sync_contacts(self, miroir, books=CARDS):
+        """The address book `c` synced from Nextcloud, and its analyses built."""
+        outcome = sync(miroir, "c", books, store=self.store, **self.execution)
+        self.assertEqual(
+            (outcome.ingestion, outcome.transformation), ("succeeded", "succeeded")
+        )
 
     def load(self, miroir, records):
         """Load a batch without building, as several loads before one build."""
@@ -397,8 +416,11 @@ class TimelineMessagesPackageTests(unittest.TestCase):
 
 class TimelineMessagesTests(TimelineMessagesFixture):
     def test_both_packages_agree_on_conversations_messages_and_reactions(self):
-        miroir = self.configure([timeline("t"), messages_package("p")])
+        miroir = self.configure(
+            [timeline("t", NAMED), messages_package("p", contacts="c")]
+        )
         self.deliver(miroir, FIXTURE)
+        self.sync_contacts(miroir)
         schema = self.schema(miroir, "t")
         package = self.schema(miroir, "p")
         ids = self.keys(schema)
@@ -583,8 +605,11 @@ class TimelineMessagesTests(TimelineMessagesFixture):
         self.assertEqual(rows["d8"][4], ["da5", "da2", "da1", "da4", "da3", "da6"])
 
     def test_messages_carry_text_attachments_reactions_and_opaque_ids(self):
-        miroir = self.configure([timeline("t", reader_role=READER), timeline("other")])
+        miroir = self.configure(
+            [timeline("t", NAMED, READER), timeline("other", NAMED)]
+        )
         self.deliver(miroir, FIXTURE)
+        self.sync_contacts(miroir)
         schema = self.schema(miroir, "t")
         rows = {
             r[0]: r[1:]
@@ -767,14 +792,16 @@ class TimelineMessagesTests(TimelineMessagesFixture):
     def test_incremental_builds_equal_a_rebuild_from_scratch_at_every_step(self):
         # No margin: each build reads only the loads completed since the last.
         self.assertEqual(self.margin, "0 seconds")
-        miroir = self.configure([timeline("t"), timeline("fresh")])
-        deliveries = self.configure([timeline("t")])
+        miroir = self.configure([timeline("t", NAMED), timeline("fresh", NAMED)])
+        deliveries = self.configure([timeline("t", NAMED)])
         schema, fresh = self.schema(miroir, "t"), self.schema(miroir, "fresh")
         fresh_plan = analysis_plan(next(a for a in miroir.analyses if a.id == "fresh"))
         dataset = miroir.connections[0].binding.dataset_name
 
-        def step(records=None, note=""):
-            if records is not None:
+        def step(records=None, note="", contacts=None):
+            if contacts is not None:
+                self.sync_contacts(deliveries, contacts)
+            elif records is not None:
                 self.deliver(deliveries, records)
             else:
                 self.build(analysis_plan(deliveries.analyses[0]))
@@ -796,7 +823,6 @@ class TimelineMessagesTests(TimelineMessagesFixture):
                 *chat(alex, ALEX, ALEX),
                 *chat(sam, SAM, SAM),
                 *chat(BOOK, "chat111", ALEX, ROBIN, style=43, title="Book Club"),
-                contact(ALEX, first_name="Alex", last_name="Example"),
                 *message("x1", 0, alex, handle=ALEX, text="first draft"),
                 *message("x2", 5, alex, me=True, handle=ALEX, text="oops"),
                 *message("x3", 10, alex, handle=ALEX, text="look"),
@@ -805,6 +831,7 @@ class TimelineMessagesTests(TimelineMessagesFixture):
             ],
             "first delivery",
         )
+        step(note="address book", contacts={"contacts": [ALEX_CARD]})
 
         # Edited and unsent: the message is sent again and replaces its row.
         step(
@@ -984,7 +1011,8 @@ class TimelineMessagesTests(TimelineMessagesFixture):
 
         # A renamed contact renames old messages' sender without rewriting them.
         settled = stamps()
-        step([contact(ALEX, first_name="Alexandra", last_name="Example")], "renamed")
+        renamed = ALEX_CARD.replace("N:Example;Alex;", "N:Example;Alexandra;")
+        step(note="renamed", contacts={"contacts": [renamed]})
         self.assertEqual(stamps(), settled)
         self.assertEqual(
             self.query(
@@ -1037,8 +1065,10 @@ class TimelineMessagesTests(TimelineMessagesFixture):
         self.assertEqual(row_of("p1")[0], "pending")
 
         # A new timezone gives every message the day of the new one.
-        utc = self.configure([timeline("t", zone="UTC"), timeline("fresh", zone="UTC")])
-        deliveries = self.configure([timeline("t", zone="UTC")])
+        utc = self.configure(
+            [timeline("t", NAMED, zone="UTC"), timeline("fresh", NAMED, zone="UTC")]
+        )
+        deliveries = self.configure([timeline("t", NAMED, zone="UTC")])
         fresh_plan = analysis_plan(utc.analyses[1])
         step(None, "timezone")
         self.assertEqual(

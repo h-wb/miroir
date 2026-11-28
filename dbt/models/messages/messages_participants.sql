@@ -40,4 +40,4 @@ select
     s.last_message_at
 from people p
 left join senders s using (conversation_key, handle)
-left join {{ ref('stg_apple_messages__contacts') }} n on n.address = p.handle
+left join {{ ref('int_messages__contact_names') }} n on n.handle = p.handle

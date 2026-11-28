@@ -804,6 +804,8 @@ def _execute(
 ) -> RunOutcome:
     import dlt
 
+    from src.control.sources import destination_for
+
     store = run.store
     secrets: list[str] = []
     try:
@@ -815,7 +817,7 @@ def _execute(
         pipeline = dlt.pipeline(
             pipeline_name=connection.binding.pipeline_name,
             dataset_name=connection.binding.dataset_name,
-            destination=run.destination,
+            destination=destination_for(connection, run.destination),
             **options,
         )
         with make_source(credentials) as source:

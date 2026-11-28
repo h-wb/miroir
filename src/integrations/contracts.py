@@ -93,6 +93,12 @@ class IntegrationDefinition:
     # Confirms settings and credentials without loading data; see checks.py.
     check: Callable[[Any, dict[str, str]], str] | None = None
     media: tuple[MediaKind, ...] = ()
+    # dlt's replace strategy for this connector's loads, or None for the
+    # destination's own (truncate-and-insert on Postgres, which empties a
+    # replaced table before its new rows are written). "insert-from-staging"
+    # loads a snapshot beside the table and swaps it in one transaction, so a
+    # reader sees the old rows or the new ones, never none.
+    replace_strategy: str | None = None
 
     @property
     def credential_names(self) -> tuple[str, ...]:
