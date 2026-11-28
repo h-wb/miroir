@@ -124,7 +124,7 @@ LANES: Mapping[str, tuple[Lane, ...]] = {
 # package writes in its `contract` relation: major.minor. A column or relation
 # added is a minor change, one removed or changed a major one; the viewer
 # answers 503 for a major it does not know.
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.1"  # 1.1: conversations.source
 
 
 def declares_views(package_id: str) -> bool:

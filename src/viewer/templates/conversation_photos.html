@@ -7,12 +7,12 @@
 {% block body %}
 <div class="conversations-page thread-open">
   <nav class="conversation-pane" aria-labelledby="conversations-heading">
-    <h2 id="conversations-heading"><a href="/timeline/conversations">Conversations</a></h2>
-    <ul class="conversation-list" id="conversation-list">{% include "_conversation_list.html" %}</ul>
+    <h2 id="conversations-heading"><a href="{{ newest }}">Conversations</a></h2>
+    {% include "_conversation_pane.html" %}
   </nav>
   <main class="thread" id="thread" data-conversation="{{ conversation_id }}" data-fragment="{{ fragment }}">
     <header class="thread-head">
-      <a class="back" href="/timeline/conversations">‹ Conversations</a>
+      <a class="back" href="{{ newest }}">‹ Conversations</a>
       <h1>{{ conversation_name }}</h1>
       <p class="head-links"><a id="to-thread" href="{{ thread }}">Back to the thread</a></p>
     </header>

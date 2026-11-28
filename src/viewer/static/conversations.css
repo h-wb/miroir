@@ -5,6 +5,8 @@
 .conversation-pane h1, .conversation-pane h2 { margin: .2rem 0 .4rem; font-size: 1.3rem; }
 .conversation-pane h2 a { text-decoration: none; }
 .pane-links { display: flex; gap: 1rem; margin: 0 0 .5rem; }
+.conversation-filters { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0 0 .5rem; }
+.conversation-filters a[aria-current] { font-weight: 600; }
 .conversation-list { list-style: none; padding: 0; margin: 0; }
 .conversation-row { display: block; padding: .5rem .4rem; border-bottom: 1px solid #8882; text-decoration: none; border-radius: .3rem; }
 .conversation-row:hover { background: #8881; }

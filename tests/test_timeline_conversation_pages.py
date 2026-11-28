@@ -9,10 +9,14 @@ models; the pages read it as the reader role.
 
 import html
 import re
+from dataclasses import replace
 from datetime import date
 from unittest.mock import patch
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
+from src.analyses.catalog import PACKAGES
+from src.analyses.views import LANES
+from src.control.analysis import analysis_plan
 from src.kernel.errors import OperationError
 from src.viewer import STATIC_DIR
 from src.viewer.reader import NO_MESSAGES, TimelineReader, TimelineTimeout
@@ -189,6 +193,132 @@ class ConversationPageTests(ConversationsFixture):
         self.assertEqual(seen, [c["conversation_id"] for c in listed])
         refused = self.get(client, "/timeline/conversations?after=forged", 400)
         self.assertIn("Invalid paging cursor", refused.text)
+
+    def test_contact_choices_and_paging_keep_the_filter(self):
+        # A group with no participants still counts as unknown. The existing
+        # fixture supplies a mixed group and both named and unnamed direct chats.
+        empty_group = "f" * 32
+        table = f"{self.schema_name}.conversations"
+        self.query(
+            f"insert into {table} (conversation_id, display_name, is_group, "
+            "participants, participant_count, message_count, last_message_at, "
+            "connection, source) "
+            f"select '{empty_group}', 'Empty group', true, '{{}}', 0, 1, last_message_at, "
+            f"connection, source from {table} where conversation_id = '{self.book}'"
+        )
+        self.addCleanup(
+            self.query,
+            f"delete from {table} where conversation_id = '{empty_group}'",
+        )
+        client = self.client()
+        url = "/timeline/conversations"
+
+        def rows(page):
+            return re.findall(
+                r'<a class="conversation-row"[^>]* data-conversation="([0-9a-f]{32})"',
+                page,
+            )
+
+        all_rows = [self.sam, self.book, empty_group, self.alex, self.ids[NOBODY]]
+        page = self.get(client, url).text
+        self.assertIn('aria-current="true">All</a>', page)
+        self.assertNotIn('aria-label="Source filter"', page)
+        self.assertEqual(rows(page), all_rows)
+        with patch("src.viewer.conversations.LIST_PAGE", 1):
+            page = self.get(client, url, params={"who": "contacts"}).text
+            self.assertIn('aria-current="true">Contacts</a>', page)
+            self.assertEqual(rows(page), [self.book])
+            (more,) = re.findall(r'hx-get="([^"]+)" hx-trigger="intersect once"', page)
+            more = html.unescape(more)
+            query = parse_qs(urlsplit(more).query)
+            self.assertEqual(query["who"], ["contacts"])
+            fragment = self.get(client, more, headers={"HX-Request": "true"}).text
+            self.assertEqual(rows(fragment), [self.alex])
+            self.assertNotIn("More conversations", fragment)
+            self.assertIn(f'href="{url}/{self.alex}?who=contacts"', fragment)
+            later = self.get(client, more).text
+            self.assertEqual(rows(later), [self.alex])
+            self.assertIn(f'href="{url}?who=contacts">The newest conversations', later)
+
+        page = self.get(client, url, params={"who": "unknown"}).text
+        self.assertEqual(rows(page), [self.sam, empty_group, self.ids[NOBODY]])
+        self.assertIn('aria-current="true">Unknown</a>', page)
+        thread = self.get(client, f"{url}/{self.book}?who=contacts").text
+        self.assertEqual(rows(thread), [self.book, self.alex])
+        self.assertIn('aria-current="true">Contacts</a>', thread)
+        self.assertIn(f'href="{url}/{self.book}?who=unknown">Unknown</a>', thread)
+
+    def test_source_choices_come_from_declared_lanes_with_rows(self):
+        lanes = LANES["timeline"]
+        original = self.source.thread
+        other = replace(
+            original, role="other_chat", source="other_chat", label="Other chat"
+        )
+        raw = raw_configuration()
+        raw["analyses"][0]["inputs"][other.role] = "m"
+        package = PACKAGES["timeline"]
+        package = replace(
+            package,
+            inputs={**package.inputs, other.role: package.inputs[original.role]},
+        )
+        table = f"{self.schema_name}.conversations"
+        url = "/timeline/conversations"
+        with (
+            patch.dict(LANES, {"timeline": (*lanes, other)}),
+            patch.dict(PACKAGES, {"timeline": package}),
+        ):
+            client = self.client(raw)
+            page = self.get(client, url).text
+            self.assertNotIn('aria-label="Source filter"', page)
+            # Both lanes use the same connection. Filtering must follow source.
+            self.query(
+                f"update {table} set source = '{other.source}' "
+                f"where conversation_id = '{self.sam}'"
+            )
+            self.addCleanup(
+                self.query,
+                f"update {table} set source = '{original.source}' "
+                f"where conversation_id = '{self.sam}'",
+            )
+            page = self.get(client, url, params={"source": other.source}).text
+            self.assertIn('aria-label="Source filter"', page)
+            self.assertIn('aria-current="true">Other chat</a>', page)
+            self.assertEqual(
+                re.findall(r'data-conversation="([0-9a-f]{32})"', page), [self.sam]
+            )
+            self.assertIn(f'href="{url}/{self.sam}?source={other.source}"', page)
+            empty = self.get(
+                client, url, params={"source": other.source, "who": "contacts"}
+            ).text
+            self.assertIn("No conversations with a contact.", empty)
+            self.assertIn('aria-current="true">Other chat</a>', empty)
+
+    def test_a_normal_build_adds_and_populates_the_source_column(self):
+        table = f"{self.schema_name}.conversations"
+        lane = self.source.thread
+        self.query(f"alter table {table} drop column source")
+        try:
+            page = self.get(
+                self.client(), "/timeline/conversations", params={"source": lane.source}
+            ).text
+        finally:
+            self.build(analysis_plan(self.miroir.analyses[0]))
+        self.assertIn(self.book, page)
+        self.assertNotIn('aria-label="Source filter"', page)
+        self.assertEqual(
+            self.query(f"select distinct source from {table}"), [(lane.source,)]
+        )
+
+    def test_invalid_list_filters_are_refused(self):
+        client = self.client()
+        for url in ("/timeline/conversations", f"/timeline/conversations/{self.book}"):
+            for query, error in (
+                ("who=anyone", "Choose all, contacts or unknown for who"),
+                ("source=browser", "Unknown conversation source"),
+                ("who=all&who=unknown", "A parameter is given more than once"),
+            ):
+                with self.subTest(url=url, query=query):
+                    self.assertIn(error, self.get(client, f"{url}?{query}", 400).text)
 
     # ---- a thread -------------------------------------------------------------
 

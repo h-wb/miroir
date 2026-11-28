@@ -7,12 +7,12 @@
 {% block body %}
 <div class="conversations-page thread-open">
   <nav class="conversation-pane" aria-labelledby="conversations-heading">
-    <h2 id="conversations-heading"><a href="/timeline/conversations">Conversations</a></h2>
-    <ul class="conversation-list" id="conversation-list">{% include "_conversation_list.html" %}</ul>
+    <h2 id="conversations-heading"><a href="{{ newest }}">Conversations</a></h2>
+    {% include "_conversation_pane.html" %}
   </nav>
   <main class="thread" id="thread" data-conversation="{{ conversation_id }}" data-opened="{{ opened }}" data-fragment="{{ fragment }}">
     <header class="thread-head">
-      <a class="back" href="/timeline/conversations">‹ Conversations</a>
+      <a class="back" href="{{ newest }}">‹ Conversations</a>
       <h1>{{ conversation_name }}</h1>
       <p class="head-links"><a id="photos-link" href="{{ photos }}">Photos</a></p>
       <p class="people muted" id="people">{% if people %}{{ "With " if not conversation.is_group else "" }}{{ people | join(", ") }}{% else %}No one else is listed.{% endif %}</p>
@@ -26,6 +26,7 @@
           <button>Search</button>
         </form>
         <form class="thread-jump" method="get" action="{{ thread }}">
+          {% for name, value in filters.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
           <label>Go to a day <input type="date" name="at" value="{{ at_day }}" required></label>
           <button>Go</button>
         </form>
