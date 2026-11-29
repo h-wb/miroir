@@ -380,7 +380,7 @@ class WebTests(WebFixture):
         ):
             self.assertEqual(
                 self.client.post(other_url, content=body, headers=headers).status_code,
-                401,
+                403,
             )
         for method, path in (
             ("get", "/api/overview"),
@@ -394,22 +394,25 @@ class WebTests(WebFixture):
         ):
             with self.subTest(method=method, path=path):
                 self.assertEqual(
-                    getattr(self.client, method)(path, headers=headers).status_code, 401
+                    getattr(self.client, method)(path, headers=headers).status_code,
+                    405 if method == "get" and path == url else 403,
                 )
 
     def test_delivery_token_rotation_revocation_removal_and_restart(self):
         old = self.delivery_headers()
         new = self.delivery_headers()
         token = new["Authorization"][7:]
-        self.assertFalse(
-            self.service.verify_delivery_token("health", old["Authorization"][7:])
+        self.assertIsNone(
+            self.service.check_credential(old["Authorization"][7:], ("delivery",))
         )
-        self.assertTrue(self.service.verify_delivery_token("health", token))
+        self.assertEqual(
+            self.service.check_credential(token, ("delivery",))[1], ("deliver:health",)
+        )
         self.assertNotIn(token, json.dumps(self.service.connection("health")))
         self.assertNotIn(token, self.config_path.read_text())
         self.assertNotIn(token.encode(), (self.root / "meta.sqlite").read_bytes())
         self.assertEqual(
-            self.store.delivery_token("personal", "health")["token_hash"],
+            self.store.delivery_token("personal", "health")["secret_hash"],
             hashlib.sha256(token.encode()).hexdigest(),
         )
         restarted = MetadataStore(f"sqlite:///{self.root / 'meta.sqlite'}")
@@ -421,23 +424,39 @@ class WebTests(WebFixture):
             self.root / "artifacts",
             InlineExecutor(self.execute),
         )
-        self.assertTrue(service.verify_delivery_token("health", token))
-        self.assertFalse(service.verify_delivery_token("music", token))
+        self.assertEqual(
+            service.check_credential(token, ("delivery",))[1], ("deliver:health",)
+        )
         self.assertEqual(
             self.client.delete(
                 "/api/connections/health/delivery-token", headers=BEARER
             ).status_code,
             204,
         )
-        self.assertFalse(service.verify_delivery_token("health", token))
+        self.assertIsNone(service.check_credential(token, ("delivery",)))
         headers = self.delivery_headers()
         self.service.remove_connection("health")
         self.service.create_connection(
             "apple_health", "health", {"cutoff": "2026-06-04"}, {}
         )
-        self.assertFalse(
-            service.verify_delivery_token("health", headers["Authorization"][7:])
+        self.assertIsNone(
+            service.check_credential(headers["Authorization"][7:], ("delivery",))
         )
+
+    def test_delivery_refuses_a_matching_token_for_a_fetch_only_connection(self):
+        token = "synthetic-migrated-fetch-token"
+        self.store.set_delivery_token(
+            "personal", "music", hashlib.sha256(token.encode()).hexdigest()
+        )
+        for suffix in ("receive", "report", "media/uploads", "media/confirm"):
+            with self.subTest(suffix=suffix):
+                response = self.client.post(
+                    f"/api/connections/music/{suffix}",
+                    headers={"Authorization": f"Bearer {token}"},
+                    content=b"invalid body",
+                )
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json(), {"error": "unauthorized"})
 
     def test_receive_acknowledges_queued_import_and_scanner_stays_optional(self):
         headers = self.delivery_headers()
@@ -512,7 +531,7 @@ class WebTests(WebFixture):
         for headers in ({}, BEARER, {"Authorization": "Bearer wrong"}):
             self.assertEqual(
                 self.client.post(url, content=b"x" * 5000, headers=headers).status_code,
-                401,
+                403 if headers == BEARER else 401,
             )
         self.assertFalse((self.root / "artifacts").exists())
         headers = self.delivery_headers()
@@ -545,14 +564,16 @@ class WebTests(WebFixture):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["cache-control"], "no-store")
         token = unescape(re.search(r'value="Bearer ([^"]+)"', response.text)[1])
-        self.assertTrue(self.service.verify_delivery_token("health", token))
+        self.assertEqual(
+            self.service.check_credential(token, ("delivery",))[1], ("deliver:health",)
+        )
         page = self.client.get("/connections/health/settings")
         self.assertNotIn(token, page.text)
         self.assertIn("Delivery token active", page.text)
         response = self.client.post(url + "/revoke")
         self.assertEqual(response.status_code, 200)
         self.assertIn("token revoked", response.text)
-        self.assertFalse(self.service.verify_delivery_token("health", token))
+        self.assertIsNone(self.service.check_credential(token, ("delivery",)))
 
     def test_bad_uploads_are_rejected_and_not_kept(self):
         url = "/api/connections/health/artifacts?role=ongoing"

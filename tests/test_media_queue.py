@@ -45,7 +45,7 @@ class MediaQueueSchemaTests(unittest.TestCase):
         self.assertEqual(ddl(queue.metadata), expected)
 
     def test_the_store_holds_them_in_its_schema_version(self) -> None:
-        self.assertEqual(operations.SCHEMA_VERSION, 8)
+        self.assertGreaterEqual(operations.SCHEMA_VERSION, 8)
         self.assertEqual(set(queue.metadata.tables), set(TABLES))
         self.assertLessEqual(set(TABLES), set(operations.metadata.tables))
 

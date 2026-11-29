@@ -21,7 +21,7 @@ from src.control.config import load_miroir
 from src.control.operations import MetadataStore
 from src.control.service import InlineExecutor, MiroirService
 from src.kernel.errors import OperationError
-from src.web.shell import SESSION_COOKIE
+from src.web.shell.auth import ACCESS_COOKIE
 from tests.fakes import FakeObjectStore
 from tests.test_timeline_api import ROUTES, TimelineApiFixture, call
 from tests.test_timeline_models import path
@@ -201,12 +201,12 @@ class SplitTests(unittest.TestCase):
     def login(self, client: TestClient) -> str:
         response = client.post("/login", data={"token": TOKEN}, follow_redirects=False)
         self.assertEqual(response.status_code, 303)
-        return response.cookies[SESSION_COOKIE]
+        return response.cookies[ACCESS_COOKIE]
 
-    def test_a_login_on_either_process_is_a_login_on_both(self):
+    def test_view_accepts_access_from_serve_and_has_a_standalone_login(self):
         cookie = self.login(self.admin)
-        self.assertEqual(self.login(self.view), cookie)
-        self.assertEqual(self.login(self.both), cookie)
+        self.view.cookies.set(ACCESS_COOKIE, cookie)
+        self.assertEqual(self.view.get("/api/timeline/health").status_code, 503)
         anonymous = TestClient(self.view.app, follow_redirects=False)
         self.assertEqual(anonymous.get("/api/timeline/health").status_code, 401)
         page = anonymous.get("/timeline")
@@ -296,13 +296,13 @@ class SplitTimelineTests(TimelineApiFixture):
             object_store=self.objects,
         )
         serve = TestClient(admin_app(service, TOKEN), follow_redirects=False)
-        cookie = serve.post("/login", data={"token": TOKEN}).cookies[SESSION_COOKIE]
+        cookie = serve.post("/login", data={"token": TOKEN}).cookies[ACCESS_COOKIE]
         settings = viewer_settings(
             self.database, lambda: load_miroir(config), lambda: self.objects
         )
         app = viewer_app(TOKEN, settings)
         anonymous = TestClient(app, follow_redirects=False)
-        view = TestClient(app, follow_redirects=False, cookies={SESSION_COOKIE: cookie})
+        view = TestClient(app, follow_redirects=False, cookies={ACCESS_COOKIE: cookie})
         self.stored("screen", path(0))
         self.stored("screen", path(3700))
         media = f"/media/screen/screenshots/{path(0)}?size=360"

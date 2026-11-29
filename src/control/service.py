@@ -7,7 +7,6 @@ can run in-process, in a subprocess, or (later) as a Prefect flow run.
 """
 
 import hashlib
-import hmac
 import logging
 import secrets as random_secrets
 import subprocess
@@ -20,11 +19,13 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from src.control.config import (
+    ConfigurationError,
     ResolvedAnalysis,
     ResolvedConnection,
     ResolvedMiroir,
     file_revision,
     load_miroir,
+    load_miroir_id,
     save_miroir,
 )
 from src.control.operations import ArtifactOrigin, ConnectionBusy, MetadataStore
@@ -109,12 +110,21 @@ class MiroirService:
     # then also the executor; without it, requests run as local subprocesses.
     orchestrator: Orchestrator | None = None
     object_store: ObjectStore | None = None
+    _miroir_id: str | None = field(default=None, init=False, repr=False, compare=False)
 
     def resolver(self) -> Callable[[ResolvedConnection], dict[str, str]]:
         return make_resolver(self.secrets)
 
     def miroir(self) -> ResolvedMiroir:
-        return load_miroir(self.config_path)
+        miroir = load_miroir(self.config_path)
+        if self._miroir_id is None:
+            self._miroir_id = miroir.id
+        return miroir
+
+    def _credential_miroir_id(self) -> str:
+        if self._miroir_id is None:
+            self._miroir_id = load_miroir_id(self.config_path)
+        return self._miroir_id
 
     def _connection(
         self, miroir: ResolvedMiroir, connection_id: str
@@ -611,7 +621,7 @@ class MiroirService:
         )
         return {
             "enabled": stored is not None,
-            "updated_at": stored["updated_at"].isoformat() if stored else None,
+            "updated_at": stored["created_at"].isoformat() if stored else None,
             "last_received_at": self.store.last_artifact_received(
                 miroir.id, connection_id
             )
@@ -621,7 +631,12 @@ class MiroirService:
         }
 
     def record_collector_report(
-        self, connection_id: str, report: dict[str, Any], token: str
+        self,
+        connection_id: str,
+        report: dict[str, Any],
+        token: str | None = None,
+        *,
+        credential_id: str | None = None,
     ) -> bool:
         """Store a collector's report, already validated (`src.control.reports`).
 
@@ -636,8 +651,9 @@ class MiroirService:
         return self.store.record_collector_report(
             miroir.id,
             connection_id,
-            hashlib.sha256(token.encode()).hexdigest(),
+            hashlib.sha256(token.encode()).hexdigest() if token is not None else None,
             report,
+            credential_id=credential_id,
         )
 
     def deliveries(self) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -664,20 +680,108 @@ class MiroirService:
         self._connection(miroir, connection_id)
         self.store.revoke_delivery_token(miroir.id, connection_id)
 
-    def verify_delivery_token(self, connection_id: str, token: str) -> bool:
-        if not token:
-            return False
-        miroir = self.miroir()
+    def accepts_delivery(self, connection_id: str) -> bool:
         try:
-            connection = self._connection(miroir, connection_id)
-        except OperationError:
+            connection = self._connection(self.miroir(), connection_id)
+        except (ConfigurationError, OperationError):
             return False
-        if not connection.integration.accepts_files:
-            return False
-        stored = self.store.delivery_token(miroir.id, connection_id)
-        return stored is not None and hmac.compare_digest(
-            stored["token_hash"], hashlib.sha256(token.encode()).hexdigest()
+        return connection.integration.accepts_files
+
+    def check_credential(
+        self, secret: str, kinds: tuple[str, ...]
+    ) -> tuple[str, tuple[str, ...]] | None:
+        try:
+            miroir_id = self._credential_miroir_id()
+        except ConfigurationError:
+            return None
+        row = self.store.check_credential(
+            miroir_id, hashlib.sha256(secret.encode()).hexdigest(), kinds
         )
+        return (row["id"], tuple(row["permissions"])) if row else None
+
+    def active_credential(self, credential_id: str) -> tuple[str, ...] | None:
+        try:
+            miroir_id = self._credential_miroir_id()
+        except ConfigurationError:
+            return None
+        row = self.store.active_credential(miroir_id, credential_id)
+        return tuple(row["permissions"]) if row else None
+
+    def touch_credential(self, credential_id: str) -> None:
+        self.store.touch_credential(self._credential_miroir_id(), credential_id)
+
+    def list_credentials(self) -> list[dict]:
+        return self.store.list_credentials(self._credential_miroir_id())
+
+    def revoke_credential(self, credential_id: str) -> None:
+        if not self.store.revoke_credential(
+            self._credential_miroir_id(), credential_id
+        ):
+            raise OperationError("Unknown credential")
+
+    def _create_credential(
+        self,
+        miroir_id: str,
+        name: str,
+        kind: str,
+        permissions: tuple[str, ...],
+        expires_at: datetime | None,
+    ) -> tuple[dict, str]:
+        secret = random_secrets.token_urlsafe(32)
+        row = self.store.create_credential(
+            miroir_id,
+            name=name,
+            kind=kind,
+            permissions=list(permissions),
+            expires_at=expires_at,
+            secret_hash=hashlib.sha256(secret.encode()).hexdigest(),
+        )
+        return row, secret
+
+    def create_session(self, permissions: tuple[str, ...]) -> tuple[str, str] | None:
+        try:
+            miroir_id = self._credential_miroir_id()
+        except ConfigurationError:
+            return None
+        row, secret = self._create_credential(
+            miroir_id,
+            "Browser session",
+            "session",
+            permissions,
+            datetime.now(timezone.utc) + timedelta(days=30),
+        )
+        return row["id"], secret
+
+    def create_credential(
+        self,
+        name: str,
+        permissions: list[str],
+        expires_at: datetime | None = None,
+    ) -> dict:
+        name = name.strip()
+        if not name or len(name) > 128 or not name.isprintable():
+            raise OperationError(
+                "Credential name must be 1 to 128 printable characters"
+            )
+        if any(permission.startswith("deliver:") for permission in permissions):
+            raise OperationError("Create delivery credentials from a connection's page")
+        known = {"admin", "timeline:read", "metrics:read"}
+        if not permissions or any(
+            permission not in known for permission in permissions
+        ):
+            raise OperationError("Credential permissions must be known and nonempty")
+        if expires_at is not None:
+            if expires_at.utcoffset() is None:
+                raise OperationError("Credential expiry must include a timezone")
+            expires_at = expires_at.astimezone(timezone.utc)
+        row, secret = self._create_credential(
+            self._credential_miroir_id(),
+            name,
+            "token",
+            tuple(dict.fromkeys(permissions)),
+            expires_at,
+        )
+        return {**row, "secret": secret}
 
     def request_import(
         self,

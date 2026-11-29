@@ -238,7 +238,10 @@ class OnboardingTests(WebFixture):
         self.assertIn('http-equiv="refresh"', waiting.text)
         # Retrying setup and viewing settings cannot silently replace a working token.
         self.client.post("/connections/new_health/setup", data={"method": "webhook"})
-        self.assertTrue(self.service.verify_delivery_token("new_health", token))
+        self.assertEqual(
+            self.service.check_credential(token, ("delivery",))[1],
+            ("deliver:new_health",),
+        )
         settings = self.client.get("/connections/new_health/settings")
         self.assertIn("Delivery token active", settings.text)
         self.assertNotIn(token, settings.text)

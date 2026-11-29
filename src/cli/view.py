@@ -11,7 +11,7 @@ loads the connector registry, never a connector's source.
 
 from collections.abc import Callable
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, FastAPI
 
 from src.analyses.views import LANES, WITHHOLDS
 from src.control.analysis import analysis_plan
@@ -30,6 +30,7 @@ from src.viewer.settings import (
 )
 from src.web.navigation import LINKS as ADMIN_LINKS
 from src.web.shell import Link, Part, Shell
+from src.web.shell.auth import requires
 
 
 def viewer_app(token: str, settings: ViewerSettings) -> FastAPI:
@@ -45,13 +46,9 @@ def viewer_app(token: str, settings: ViewerSettings) -> FastAPI:
     def healthz() -> dict:
         return {"ok": True}
 
-    shell.mount(Part(links=lambda: ADMIN_LINKS, public=_health), [health])
+    shell.mount(Part(links=lambda: ADMIN_LINKS), [health])
     mount_viewer(shell, settings)
     return shell.finish()
-
-
-def _health(request: Request) -> bool:
-    return request.url.path == "/healthz"
 
 
 def mount_viewer(shell: Shell, settings: ViewerSettings) -> None:
@@ -73,8 +70,10 @@ def mount_viewer(shell: Shell, settings: ViewerSettings) -> None:
             policy=viewer_part.POLICY,
             links=links,
         ),
-        viewer_part.routers(settings, shell.page),
     )
+
+    for router in viewer_part.routers(settings, shell.page):
+        shell.app.include_router(router, dependencies=[requires("timeline:read")])
 
 
 def viewer_configuration(miroir: ResolvedMiroir) -> ViewerConfiguration:

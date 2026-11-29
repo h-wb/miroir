@@ -14,6 +14,7 @@ from urllib.parse import quote
 from pydantic import (
     Field,
     StringConstraints,
+    TypeAdapter,
     ValidationError,
     field_validator,
     model_validator,
@@ -628,6 +629,19 @@ def _resolve_folder(
 def _hash(value: Any) -> str:
     canonical = json.dumps(value, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def load_miroir_id(path: Path) -> str:
+    """Read the installation ID without validating the rest of the file."""
+    try:
+        raw = json.loads(
+            path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys
+        )
+        return TypeAdapter(Identifier).validate_python(
+            raw.get("id") if isinstance(raw, dict) else None, strict=True
+        )
+    except (OSError, ValueError, RecursionError) as error:
+        raise ConfigurationError("Cannot read the miroir ID") from error
 
 
 def load_miroir(path: Path) -> ResolvedMiroir:

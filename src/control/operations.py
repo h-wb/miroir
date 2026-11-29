@@ -11,10 +11,10 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from src.kernel.errors import OperationError
 from src.media import queue as media_queue
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 POSTGRES_SCHEMA = "miroir_meta"
 LOCK_POLL_SECONDS = 1.0
 COLLECTOR_REPORTS_KEPT = 500
@@ -153,11 +153,27 @@ secrets = sa.Table(
 
 delivery_tokens = sa.Table(
     "delivery_tokens",
-    metadata,
+    sa.MetaData(),  # Migration only; not part of the current schema.
     sa.Column("miroir_id", sa.String(24), primary_key=True),
     sa.Column("connection_id", sa.String(24), primary_key=True),
     sa.Column("token_hash", sa.String(64), nullable=False),
     sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+)
+
+credentials = sa.Table(
+    "credentials",
+    metadata,
+    sa.Column("miroir_id", sa.String(24), primary_key=True),
+    sa.Column("id", sa.String(16), primary_key=True),
+    sa.Column("name", sa.String(128), nullable=False),
+    sa.Column("kind", sa.String(8), nullable=False),
+    sa.Column("permissions", sa.JSON, nullable=False),
+    sa.Column("secret_hash", sa.String(64), nullable=False, unique=True),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("expires_at", sa.DateTime(timezone=True)),
+    sa.Column("last_used_at", sa.DateTime(timezone=True)),
+    sa.Column("revoked_at", sa.DateTime(timezone=True)),
+    sa.CheckConstraint("kind IN ('token', 'session', 'delivery')"),
 )
 
 collector_reports = sa.Table(
@@ -435,6 +451,23 @@ class MetadataStore:
                 # Thumbnails (decision 040): new tables, nothing else changes.
                 media_pending.create(db, checkfirst=True)
                 media_backfills.create(db, checkfirst=True)
+            if version < 9 and sa.inspect(db).has_table(
+                "delivery_tokens", schema=POSTGRES_SCHEMA if postgres else None
+            ):
+                for row in db.execute(delivery_tokens.select()).mappings().all():
+                    connection = row["connection_id"]
+                    db.execute(
+                        credentials.insert().values(
+                            miroir_id=row["miroir_id"],
+                            id=uuid.uuid4().hex[:16],
+                            name=f"{connection} delivery",
+                            kind="delivery",
+                            permissions=[f"deliver:{connection}"],
+                            secret_hash=row["token_hash"],
+                            created_at=row["updated_at"],
+                        )
+                    )
+                delivery_tokens.drop(db)
             db.execute(schema_info.update().values(version=SCHEMA_VERSION))
 
     def create_operation(self, **values: Any) -> Operation:
@@ -781,54 +814,170 @@ class MetadataStore:
             result.append(data)
         return result
 
-    def set_delivery_token(
-        self, miroir_id: str, connection_id: str, token_hash: str
-    ) -> None:
-        # Native upsert keeps concurrent replacements to one active token.
-        from sqlalchemy.dialects import postgresql, sqlite
-
-        insert = (
-            postgresql.insert
-            if self.engine.dialect.name == "postgresql"
-            else sqlite.insert
-        )
-        statement = insert(delivery_tokens).values(
-            miroir_id=miroir_id,
-            connection_id=connection_id,
-            token_hash=token_hash,
-            updated_at=_now(),
-        )
-        statement = statement.on_conflict_do_update(
-            index_elements=["miroir_id", "connection_id"],
-            set_={
-                "token_hash": token_hash,
-                "updated_at": statement.excluded.updated_at,
-            },
+    def create_credential(self, miroir_id: str, **values: Any) -> dict:
+        row = dict(
+            miroir_id=miroir_id, id=uuid.uuid4().hex[:16], created_at=_now(), **values
         )
         with self.engine.begin() as db:
-            db.execute(statement)
+            if row["kind"] == "session":
+                db.execute(
+                    credentials.delete().where(
+                        credentials.c.miroir_id == miroir_id,
+                        credentials.c.kind == "session",
+                        sa.or_(
+                            credentials.c.expires_at <= row["created_at"],
+                            credentials.c.revoked_at.is_not(None),
+                        ),
+                    )
+                )
+            db.execute(credentials.insert().values(**row))
+        return self._credential_record(row)
 
-    def delivery_token(self, miroir_id: str, connection_id: str) -> dict | None:
+    @staticmethod
+    def _credential_record(row: Mapping[str, Any]) -> dict:
+        return {
+            **{key: row[key] for key in ("id", "name", "kind", "permissions")},
+            **{
+                key: _iso(_aware(row.get(key)))
+                for key in ("created_at", "expires_at", "last_used_at", "revoked_at")
+            },
+        }
+
+    def list_credentials(self, miroir_id: str) -> list[dict]:
+        with self.engine.connect() as db:
+            rows = db.execute(
+                credentials.select()
+                .where(
+                    credentials.c.miroir_id == miroir_id,
+                )
+                .order_by(credentials.c.created_at.desc(), credentials.c.id)
+            ).mappings()
+            return [self._credential_record(dict(row)) for row in rows]
+
+    @staticmethod
+    def _active_credential(miroir_id: str, now: datetime) -> sa.ColumnElement[bool]:
+        return sa.and_(
+            credentials.c.miroir_id == miroir_id,
+            credentials.c.revoked_at.is_(None),
+            sa.or_(credentials.c.expires_at.is_(None), credentials.c.expires_at > now),
+        )
+
+    def find_credential(
+        self, miroir_id: str, *conditions: sa.ColumnElement[bool]
+    ) -> dict | None:
         with self.engine.connect() as db:
             row = (
                 db.execute(
-                    delivery_tokens.select().where(
-                        delivery_tokens.c.miroir_id == miroir_id,
-                        delivery_tokens.c.connection_id == connection_id,
+                    credentials.select().where(
+                        self._active_credential(miroir_id, _now()),
+                        *conditions,
                     )
                 )
                 .mappings()
                 .first()
             )
-        return dict(row) if row else None
+            return dict(row) if row else None
+
+    def check_credential(
+        self, miroir_id: str, secret_hash: str, kinds: tuple[str, ...]
+    ) -> dict | None:
+        return self.find_credential(
+            miroir_id,
+            credentials.c.secret_hash == secret_hash,
+            credentials.c.kind.in_(kinds),
+        )
+
+    def active_credential(self, miroir_id: str, credential_id: str) -> dict | None:
+        return self.find_credential(miroir_id, credentials.c.id == credential_id)
+
+    def revoke_credential(self, miroir_id: str, credential_id: str) -> bool:
+        with self.engine.begin() as db:
+            return (
+                db.execute(
+                    credentials.update()
+                    .where(
+                        credentials.c.miroir_id == miroir_id,
+                        credentials.c.id == credential_id,
+                    )
+                    .values(
+                        revoked_at=sa.func.coalesce(credentials.c.revoked_at, _now())
+                    )
+                ).rowcount
+                == 1
+            )
+
+    def touch_credential(self, miroir_id: str, credential_id: str) -> None:
+        now = _now()
+        with self.engine.begin() as db:
+            db.execute(
+                credentials.update()
+                .where(
+                    self._active_credential(miroir_id, now),
+                    credentials.c.id == credential_id,
+                    sa.or_(
+                        credentials.c.last_used_at.is_(None),
+                        credentials.c.last_used_at <= now - timedelta(minutes=1),
+                    ),
+                )
+                .values(last_used_at=now)
+            )
+
+    @staticmethod
+    def _delivery_scope(connection_id: str) -> sa.ColumnElement[bool]:
+        return sa.and_(
+            credentials.c.kind == "delivery",
+            credentials.c.permissions[0].as_string() == f"deliver:{connection_id}",
+        )
+
+    def set_delivery_token(
+        self, miroir_id: str, connection_id: str, token_hash: str
+    ) -> None:
+        with self.engine.begin() as db:
+            if self.engine.dialect.name == "postgresql":
+                db.execute(
+                    sa.text("SELECT pg_advisory_xact_lock(:key)"),
+                    {"key": _lock_key(f"delivery:{miroir_id}:{connection_id}")},
+                )
+            now = _now()
+            # On SQLite this first write serialises replacements in the transaction.
+            db.execute(
+                credentials.update()
+                .where(
+                    self._active_credential(miroir_id, now),
+                    self._delivery_scope(connection_id),
+                )
+                .values(revoked_at=now)
+            )
+            db.execute(
+                credentials.insert().values(
+                    miroir_id=miroir_id,
+                    id=uuid.uuid4().hex[:16],
+                    name=f"{connection_id} delivery",
+                    kind="delivery",
+                    permissions=[f"deliver:{connection_id}"],
+                    secret_hash=token_hash,
+                    created_at=now,
+                )
+            )
+
+    def delivery_token(self, miroir_id: str, connection_id: str) -> dict | None:
+        return self.find_credential(miroir_id, self._delivery_scope(connection_id))
 
     def revoke_delivery_token(self, miroir_id: str, connection_id: str) -> None:
         with self.engine.begin() as db:
-            db.execute(
-                delivery_tokens.delete().where(
-                    delivery_tokens.c.miroir_id == miroir_id,
-                    delivery_tokens.c.connection_id == connection_id,
+            if self.engine.dialect.name == "postgresql":
+                db.execute(
+                    sa.text("SELECT pg_advisory_xact_lock(:key)"),
+                    {"key": _lock_key(f"delivery:{miroir_id}:{connection_id}")},
                 )
+            now = _now()
+            db.execute(
+                credentials.update()
+                .where(
+                    self._active_credential(miroir_id, now),
+                    self._delivery_scope(connection_id),
+                )
+                .values(revoked_at=now)
             )
 
     def last_artifact_received(self, miroir_id: str, connection_id: str) -> str | None:
@@ -845,8 +994,10 @@ class MetadataStore:
         self,
         miroir_id: str,
         connection_id: str,
-        token_hash: str,
+        token_hash: str | None,
         report: dict[str, Any],
+        *,
+        credential_id: str | None = None,
     ) -> bool:
         """Store a validated report and update the connection's summary.
 
@@ -861,20 +1012,31 @@ class MetadataStore:
         failed = "failed" in (rows, media)
         key = (miroir_id, connection_id)
         with self.engine.begin() as db:
+            if self.engine.dialect.name == "postgresql":
+                db.execute(
+                    sa.text("SELECT pg_advisory_xact_lock(:key)"),
+                    {"key": _lock_key(f"delivery:{miroir_id}:{connection_id}")},
+                )
             # A write on the token row: it verifies the token and serialises the
             # connection's reports (and a revocation) until this commits.
-            verified = db.execute(
-                delivery_tokens.update()
-                .where(
-                    delivery_tokens.c.miroir_id == miroir_id,
-                    delivery_tokens.c.connection_id == connection_id,
-                    delivery_tokens.c.token_hash == token_hash,
-                )
-                .values(token_hash=delivery_tokens.c.token_hash)
-            ).rowcount
-            if verified != 1:
-                return False
+            identity = (
+                credentials.c.id == credential_id
+                if credential_id is not None
+                else credentials.c.secret_hash == token_hash
+            )
             received = _now()
+            verified = db.execute(
+                credentials.update()
+                .where(
+                    self._active_credential(miroir_id, received),
+                    identity,
+                    credentials.c.kind.in_(("delivery", "token")),
+                )
+                .values(secret_hash=credentials.c.secret_hash)
+                .returning(credentials.c.permissions)
+            ).scalar_one_or_none()
+            if verified is None or f"deliver:{connection_id}" not in verified:
+                return False
             inserted = db.execute(
                 table.insert().values(
                     miroir_id=miroir_id,

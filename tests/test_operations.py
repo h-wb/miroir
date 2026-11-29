@@ -27,7 +27,7 @@ from src.control.operations import (
     SCHEMA_VERSION,
     ConnectionBusy,
     MetadataStore,
-    delivery_tokens,
+    credentials,
     media_backfills,
     media_pending,
     schema_info,
@@ -409,7 +409,7 @@ class OperationTests(unittest.TestCase):
         with self.assertRaises(OperationError):
             reopened.migrate()
 
-    def test_version_3_upgrade_adds_delivery_tokens_and_preserves_history(self):
+    def test_version_3_upgrade_adds_credentials_and_preserves_history(self):
         from src.control.runner import request_sync
 
         operation = request_sync(
@@ -427,7 +427,7 @@ class OperationTests(unittest.TestCase):
             retention="keep",
         )
         with self.store.engine.begin() as db:
-            delivery_tokens.drop(db)
+            credentials.drop(db)
             db.execute(sa.text("ALTER TABLE artifacts DROP COLUMN last_received_at"))
             db.execute(schema_info.update().values(version=3))
         self.store.migrate()
@@ -440,7 +440,7 @@ class OperationTests(unittest.TestCase):
         self.store.set_delivery_token("personal", "health", "a" * 64)
         self.store.set_delivery_token("personal", "health", "b" * 64)
         self.assertEqual(
-            self.store.delivery_token("personal", "health")["token_hash"], "b" * 64
+            self.store.delivery_token("personal", "health")["secret_hash"], "b" * 64
         )
         self.assertIsNone(self.store.delivery_token("other", "health"))
         with self.store.engine.connect() as db:
@@ -476,7 +476,9 @@ class OperationTests(unittest.TestCase):
             self.store.media_queue.backfill_after("personal", "screen", "shots"), "a"
         )
         with self.store.engine.connect() as db:
-            self.assertEqual(db.execute(sa.select(schema_info.c.version)).scalar(), 8)
+            self.assertEqual(
+                db.execute(sa.select(schema_info.c.version)).scalar(), SCHEMA_VERSION
+            )
 
 
 class SecretTests(unittest.TestCase):
