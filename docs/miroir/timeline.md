@@ -334,6 +334,13 @@ of each page works without it. All four, and `conversations.css`, are served at
   name, a mark on a group, the last message's first 200 characters ("You:" when
   I sent it) and its time. More rows load as the end of the list comes into
   view (htmx; a "More conversations" link without it).
+
+  **All** is the default; **Contacts** (`?who=contacts`) shows conversations
+  with at least one participant whose address-book name is known, and
+  **Unknown** (`?who=unknown`) shows the rest, including groups with no
+  participants. When the list contains more than one messaging source, a
+  second choice filters by the lane's source (`?source=<source>`). The filters
+  stay in the address when paging or opening a thread; they don't filter search.
 - `/timeline/conversations/{id}` is a thread, the list beside it. It opens on the
   latest messages; `?around=<guid>` opens with that message in the middle and
   marked, `?at=<day>` (or a time with its offset) at that day, from the date

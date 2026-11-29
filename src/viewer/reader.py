@@ -208,6 +208,11 @@ MAX_TEXT = 100_000
 MAX_EVENTS = 500
 MAX_EVENT_TEXT = 2_000
 MAX_SEARCH = 50
+CONVERSATION_WHO = {
+    "all": "All",
+    "contacts": "Contacts",
+    "unknown": "Unknown",
+}
 MAX_QUERY = 200
 MOMENT_SECONDS = 300
 # Private-use characters mark a snippet's matches; they are removed from the
@@ -397,6 +402,7 @@ class TimelineReader:
         self.database = database
         self.source = source
         self.checked = False
+        self._has_conversation_source: bool | None = None
 
     def _session(self, lookup: bool = False) -> AbstractContextManager[Any]:
         return self._checked_session(lookup)
@@ -852,16 +858,75 @@ class TimelineReader:
             " AND NOT m.deleted ORDER BY m.sent_at DESC, m.guid DESC LIMIT 1) l ON true"
         )
 
+    def _conversation_lanes(self) -> tuple[Lane, ...]:
+        return tuple(lane for lane in self.source.shown if lane.plugin == THREAD)
+
+    def _conversation_source_sql(self, db: Any, conversations: str) -> str:
+        if self._has_conversation_source is None:
+            self._has_conversation_source = db.execute(
+                sa.text(
+                    "SELECT EXISTS (SELECT 1 FROM pg_attribute"
+                    " WHERE attrelid = to_regclass(:relation) AND attname = 'source'"
+                    " AND attnum > 0 AND NOT attisdropped)"
+                ),
+                {"relation": conversations},
+            ).scalar_one()
+        # Tables built before `source` only held the original thread lane.
+        return (
+            "source"
+            if self._has_conversation_source
+            else "CAST(:legacy_source AS text)"
+        )
+
+    def conversation_sources(self) -> tuple[Lane, ...]:
+        """Declared thread lanes with conversations in the unfiltered list."""
+        conversations, _, _ = self._messages_tables()
+        lanes = self._conversation_lanes()
+        with self._session() as db:
+            source_sql = self._conversation_source_sql(db, conversations)
+            found = db.execute(
+                sa.text(
+                    f"SELECT DISTINCT {source_sql} FROM {conversations}"
+                    " WHERE message_count > 0"
+                ),
+                {"legacy_source": lanes[0].source},
+            ).scalars()
+            present = set(found)
+        return tuple(lane for lane in lanes if lane.source in present)
+
+    def check_conversation_filters(
+        self, who: str = "all", source: str | None = None
+    ) -> None:
+        if who not in CONVERSATION_WHO:
+            raise OperationError("Choose all, contacts or unknown for who")
+        if source is not None and source not in {
+            lane.source for lane in self._conversation_lanes()
+        }:
+            raise OperationError("Unknown conversation source")
+
     def conversations(
-        self, limit: int, after: tuple[datetime | None, str] | None
+        self,
+        limit: int,
+        after: tuple[datetime | None, str] | None,
+        *,
+        who: str = "all",
+        source: str | None = None,
     ) -> dict[str, Any]:
         """Conversations with at least one message, newest activity first (those
         whose messages are all undated last), paged by keyset on
         (last_message_at, conversation_id)."""
         if not 1 <= limit <= MAX_CONVERSATIONS:
             raise OperationError(f"The limit must be between 1 and {MAX_CONVERSATIONS}")
-        conversations, messages, _ = self._messages_tables()
+        self.check_conversation_filters(who, source)
+        conversations, messages, people = self._messages_tables()
         parameters: dict[str, Any] = {"limit": limit + 1, "preview": PREVIEW_CHARACTERS}
+        contacts = ""
+        if who != "all":
+            negate = "NOT " if who == "unknown" else ""
+            contacts = (
+                f" AND {negate}EXISTS (SELECT 1 FROM {people} p"
+                " WHERE p.handle = ANY(conv.participants) AND p.name IS NOT NULL)"
+            )
         keyset = ""
         if after is not None:
             parameters["after_id"] = after[1]
@@ -874,15 +939,22 @@ class TimelineReader:
                     " OR (last_message_at = :after_at AND conversation_id > :after_id))"
                 )
         order = "last_message_at DESC NULLS LAST, conversation_id"
-        sql = (
-            "SELECT c.conversation_id, c.display_name, c.is_group,"
-            " c.participant_count, c.last_message_at, c.message_count, l.text,"
-            " l.is_from_me FROM (SELECT * FROM"
-            f" {conversations} WHERE message_count > 0{keyset}"
-            f" ORDER BY {order} LIMIT :limit) c {self._preview_sql(messages)}"
-            f" ORDER BY c.{order.replace(', ', ', c.')}"
-        )
         with self._session() as db:
+            from_source = ""
+            if source is not None:
+                source_sql = self._conversation_source_sql(db, conversations)
+                from_source = f" AND {source_sql} = :source"
+                parameters.update(
+                    source=source, legacy_source=self._conversation_lanes()[0].source
+                )
+            sql = (
+                "SELECT c.conversation_id, c.display_name, c.is_group,"
+                " c.participant_count, c.last_message_at, c.message_count, l.text,"
+                " l.is_from_me FROM (SELECT * FROM"
+                f" {conversations} conv WHERE message_count > 0{keyset}"
+                f"{contacts}{from_source} ORDER BY {order} LIMIT :limit) c"
+                f" {self._preview_sql(messages)} ORDER BY c.{order.replace(', ', ', c.')}"
+            )
             rows = db.execute(sa.text(sql), parameters).all()
         more = len(rows) > limit
         rows = rows[:limit]

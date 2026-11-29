@@ -2,6 +2,7 @@
     enabled=var('miroir_namespace', none) is not none,
     materialized='incremental',
     incremental_strategy='timeline_replace',
+    on_schema_change='append_new_columns',
     grants=timeline_grants(),
     indexes=[
         {'columns': ['conversation_id'], 'unique': True},
@@ -21,8 +22,10 @@
 --   participants: the people (people.handle) listed in its chats or who sent in
 --     it, never me, in order of handle.
 --   message_count counts undated messages; first and last times do not.
+--   source is the lane that builds these conversations, not the connection id.
 -- Rebuilt every build: from the chats (hundreds of rows) and from index-only
 -- scans of messages' (conversation_id, ...) indexes.
+{% set lane = timeline_lanes() | selectattr('role', 'equalto', 'messages') | first %}
 with chats as (
     select * from {{ ref('timeline_message_chats') }}
 ),
@@ -92,7 +95,8 @@ select
     c.first_at as first_message_at,
     c.last_at as last_message_at,
     coalesce(c.messages, 0) as message_count,
-    {{ timeline_connection('messages') }} as connection
+    {{ timeline_connection('messages') }} as connection,
+    {{ timeline_literal(lane.source) if lane is defined else 'null::text' }} as source
 from shapes s
 left join named p using (conversation_id)
 left join counts c using (conversation_id)

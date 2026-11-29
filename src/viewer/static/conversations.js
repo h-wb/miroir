@@ -41,6 +41,16 @@ function adopted(page) {
     .map((node) => document.adoptNode(node));
 }
 
+// When paging messages or pictures, keep the list filter in their links.
+function pageQuery(side, cursor) {
+  const query = new URLSearchParams({ [side]: cursor });
+  const current = new URLSearchParams(location.search);
+  for (const name of ["who", "source"]) {
+    if (current.has(name)) query.set(name, current.get(name));
+  }
+  return query;
+}
+
 class Thread {
   constructor(root) {
     this.root = root;
@@ -122,7 +132,7 @@ class Thread {
   }
 
   #fetch(side, cursor) {
-    const query = new URLSearchParams({ [side]: cursor });
+    const query = pageQuery(side, cursor);
     return fragmentPage(`${this.fragment}?${query}`, "messages", "messages");
   }
 
@@ -150,7 +160,7 @@ class Thread {
     const cursor = this.pager.cursors[side];
     link.parentElement.hidden = cursor === null;
     if (cursor !== null) {
-      link.href = `${location.pathname}?${new URLSearchParams({ [side]: cursor })}`;
+      link.href = `${location.pathname}?${pageQuery(side, cursor)}`;
       link.textContent = side === "before" ? "Older messages" : "Newer messages";
     }
   }
@@ -187,7 +197,7 @@ class Photos {
     if (this.link) this.link.textContent = "Loading more pictures…";
     let page;
     try {
-      const query = new URLSearchParams({ before: cursor });
+      const query = pageQuery("before", cursor);
       page = await fragmentPage(`${this.fragment}?${query}`, "photos", "pictures");
     } catch (error) {
       this.pager.failed("before");
@@ -201,7 +211,7 @@ class Photos {
     if (this.link) {
       this.link.parentElement.hidden = next === null;
       if (next !== null) {
-        this.link.href = `${location.pathname}?${new URLSearchParams({ before: next })}`;
+      this.link.href = `${location.pathname}?${pageQuery("before", next)}`;
         this.link.textContent = "More";
       }
     }
@@ -224,7 +234,7 @@ const thread = document.getElementById("thread");
 if (thread && document.getElementById("messages")) new Thread(thread).start();
 if (thread && document.getElementById("photos")) new Photos(thread).start();
 markCurrent();
-const current = document.querySelector(".conversation-pane [aria-current]");
+const current = document.querySelector(".conversation-pane .conversation-row[aria-current]");
 const pane = document.querySelector(".conversation-pane");
 if (current && pane && pane.scrollHeight > pane.clientHeight) {
   pane.scrollTop = centredTop(current.offsetTop, current.offsetHeight, pane.clientHeight);

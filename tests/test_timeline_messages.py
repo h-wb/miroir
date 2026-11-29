@@ -1303,7 +1303,7 @@ class TimelineMessagesTests(TimelineMessagesFixture):
         ((version, lanes),) = self.query(
             f"select version, lanes from {schema}.contract", READER
         )
-        self.assertEqual(version, "1.0")
+        self.assertEqual(version, "1.1")
         self.assertEqual(
             lanes,
             [

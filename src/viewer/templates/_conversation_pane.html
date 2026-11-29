@@ -1,0 +1,7 @@
+{% for label, choices in [('Contacts filter', who_choices), ('Source filter', source_choices)] if choices %}
+<div class="conversation-filters" role="group" aria-label="{{ label }}">
+  {% for choice in choices %}<a href="{{ choice.url }}"{% if choice.current %} aria-current="true"{% endif %}>{{ choice.label }}</a>{% endfor %}
+</div>
+{% endfor %}
+{% if conversations %}<ul class="conversation-list" id="conversation-list">{% include "_conversation_list.html" %}</ul>
+{% else %}<p class="empty-day" id="no-conversations">{{ empty_list }}</p>{% endif %}
