@@ -34,13 +34,19 @@ credential has to live in the metadata store, and the
 
 ## The decision
 
-**One kind of credential.** A credential has an id, a name, its permissions, a
+**One kind of credential.** It is the control plane's
+(`src/control/credentials.py`), apart from the service. A credential has an id, a name, its permissions, a
 kind (`token`, `session` or `delivery`), when it was created, an optional
 expiry, when it was last used and when it was revoked. Its secret is random,
-shown once, and stored only as a SHA-256 digest, as 017's tokens are. They are
+says what it is (`miroir_tok_`, `miroir_ses_`, `miroir_dlv_`; an access token
+`miroir_at_`), so a log or a secret scanner can tell them apart, is shown once, and stored only as a SHA-256 digest, as 017's tokens are. They are
 the table `credentials` of the metadata store, schema version 9.
 
-**Four permissions.**
+**Four permissions, in one catalogue.** They are the kernel's
+(`src/kernel/permissions.py`), so the shell, the control plane, the pages and
+the CLI read the same list: each entry has its name, a label, what it includes,
+whether a `token` credential may hold it and whether it opens pages. The shell
+knows none of them by name.
 
 | Permission | Opens |
 | --- | --- |
@@ -55,7 +61,16 @@ credentials, so an administrator's secret is never pasted into a scraper or a
 phone automation.
 
 **Every route names its permission.** The shell finds who is asking once per
-request; a route declares the permission it needs. Without a valid credential
+request; a route declares the permission it needs, as an entry of the catalogue
+(`requires(TIMELINE_READ)`), never a string, so a misspelt one cannot be
+required. A scoped permission takes its scope from the path:
+`requires(DELIVER)` on `/api/connections/{connection_id}/…` asks for
+`deliver:<that connection>`. Whether a connection accepts files is the delivery
+routes' own check, after the permission. A handler that needs to know who is
+asking takes `Caller`. A header link names the permission it takes, so a caller
+sees only the links they may follow, and a login lands on the process's home
+when the caller may open it, else on the first link they may: a `timeline:read`
+login on `serve` lands on `/timeline`. Without a valid credential
 the answer is 401, as now; with one that lacks the permission, 403
 (`{"error": "forbidden"}` under `/api/`, a page otherwise). The routes that
 need no login are listed by name: `/login`, `/healthz`, `/static/`, and
@@ -117,7 +132,8 @@ listed with the credentials, and only rotating it revokes it.
 connection, made or replaced on the connection's page, revoked when the
 connection is removed. Version 9 copies each row of `delivery_tokens` into
 `credentials`, kind `delivery`, permission `deliver:<connection>`, with the same
-digest, and drops `delivery_tokens`. Tokens already handed out keep working. A `token`
+digest, and drops `delivery_tokens`. Tokens already handed out keep working,
+unprefixed. A `token`
 credential cannot hold `deliver:`, so the connection's page stays the one place
 a delivery credential is made, and the only one to revoke.
 

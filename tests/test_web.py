@@ -403,10 +403,11 @@ class WebTests(WebFixture):
         new = self.delivery_headers()
         token = new["Authorization"][7:]
         self.assertIsNone(
-            self.service.check_credential(old["Authorization"][7:], ("delivery",))
+            self.service.credentials.check(old["Authorization"][7:], ("delivery",))
         )
         self.assertEqual(
-            self.service.check_credential(token, ("delivery",))[1], ("deliver:health",)
+            self.service.credentials.check(token, ("delivery",)).permissions,
+            ("deliver:health",),
         )
         self.assertNotIn(token, json.dumps(self.service.connection("health")))
         self.assertNotIn(token, self.config_path.read_text())
@@ -425,7 +426,8 @@ class WebTests(WebFixture):
             InlineExecutor(self.execute),
         )
         self.assertEqual(
-            service.check_credential(token, ("delivery",))[1], ("deliver:health",)
+            service.credentials.check(token, ("delivery",)).permissions,
+            ("deliver:health",),
         )
         self.assertEqual(
             self.client.delete(
@@ -433,14 +435,14 @@ class WebTests(WebFixture):
             ).status_code,
             204,
         )
-        self.assertIsNone(service.check_credential(token, ("delivery",)))
+        self.assertIsNone(service.credentials.check(token, ("delivery",)))
         headers = self.delivery_headers()
         self.service.remove_connection("health")
         self.service.create_connection(
             "apple_health", "health", {"cutoff": "2026-06-04"}, {}
         )
         self.assertIsNone(
-            service.check_credential(headers["Authorization"][7:], ("delivery",))
+            service.credentials.check(headers["Authorization"][7:], ("delivery",))
         )
 
     def test_delivery_refuses_a_matching_token_for_a_fetch_only_connection(self):
@@ -565,7 +567,8 @@ class WebTests(WebFixture):
         self.assertEqual(response.headers["cache-control"], "no-store")
         token = unescape(re.search(r'value="Bearer ([^"]+)"', response.text)[1])
         self.assertEqual(
-            self.service.check_credential(token, ("delivery",))[1], ("deliver:health",)
+            self.service.credentials.check(token, ("delivery",)).permissions,
+            ("deliver:health",),
         )
         page = self.client.get("/connections/health/settings")
         self.assertNotIn(token, page.text)
@@ -573,7 +576,7 @@ class WebTests(WebFixture):
         response = self.client.post(url + "/revoke")
         self.assertEqual(response.status_code, 200)
         self.assertIn("token revoked", response.text)
-        self.assertIsNone(self.service.check_credential(token, ("delivery",)))
+        self.assertIsNone(self.service.credentials.check(token, ("delivery",)))
 
     def test_bad_uploads_are_rejected_and_not_kept(self):
         url = "/api/connections/health/artifacts?role=ongoing"

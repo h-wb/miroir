@@ -16,11 +16,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, FastAPI, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from src.control.config import ConfigurationConflict, ConfigurationError
+from src.control.credentials import expiry_in_days
 from src.control.operations import OrchestratorUnavailable
 from src.control.reports import (
     INVALID_REPORT,
@@ -29,14 +30,15 @@ from src.control.reports import (
     parse_report,
 )
 from src.control.secrets import SecretKeyError, SecretResolutionError
-from src.control.service import MiroirService, credential_expiry
+from src.control.service import MiroirService
 from src.integrations.validation import InvalidArtifact
 from src.kernel.errors import OperationError
 from src.kernel.models import StrictModel
+from src.kernel.permissions import ADMIN, DELIVER, METRICS_READ, grantable
 from src.web.metrics import render_metrics
 from src.web.navigation import LINKS
 from src.web.shell import Part, Shell
-from src.web.shell.auth import requires, requires_delivery
+from src.web.shell.auth import Caller, requires
 
 DEFAULT_MAX_UPLOAD = 512 * 1024 * 1024
 CHUNK = 1024 * 1024
@@ -123,7 +125,7 @@ def create_app(
     """
     if metrics_token is not None and metrics_token == token:
         raise ValueError(METRICS_TOKEN_REUSED)
-    shell = Shell(token, credentials=service, metrics_token=metrics_token)
+    shell = Shell(token, credentials=service.credentials, metrics_token=metrics_token)
     mount_admin(shell, service, max_upload_bytes)
     return shell.finish()
 
@@ -231,18 +233,37 @@ def mount_admin(
     def healthz() -> dict:
         return {"ok": True}
 
-    admin = APIRouter(dependencies=[requires("admin")])
-    delivery = APIRouter(dependencies=[requires_delivery(service.accepts_delivery)])
+    class NotAccepting(Exception):
+        pass
+
+    @app.exception_handler(NotAccepting)
+    async def not_accepting(request: Request, error: Exception) -> Response:
+        # As a wrong token: a sender learns nothing of the connection.
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+
+    def accepting_files(connection_id: str) -> None:
+        if not service.accepts_delivery(connection_id):
+            raise NotAccepting
+
+    admin = APIRouter(dependencies=[requires(ADMIN)])
+    # The permission first: a sender without it learns nothing of the connection.
+    delivery = APIRouter(dependencies=[requires(DELIVER), Depends(accepting_files)])
 
     def credentials_page(request: Request, secret: str | None = None) -> HTMLResponse:
         now = datetime.now(timezone.utc)
-        records = service.list_credentials()
+        records = service.credentials.records()
         for record in records:
             expiry = record["expires_at"]
             record["active"] = not record["revoked_at"] and (
                 expiry is None or datetime.fromisoformat(expiry) > now
             )
-        response = page(request, "credentials.html", credentials=records, secret=secret)
+        response = page(
+            request,
+            "credentials.html",
+            credentials=records,
+            secret=secret,
+            permissions=grantable(),
+        )
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -263,20 +284,20 @@ def mount_admin(
             raise OperationError(
                 "Credential expiry must be a whole number of days"
             ) from None
-        created = service.create_credential(
-            name, permissions or [], credential_expiry(days)
+        created = service.credentials.create(
+            name, permissions or [], expiry_in_days(days)
         )
         return credentials_page(request, secret=created["secret"])
 
     @admin.post("/credentials/{id}/revoke")
-    def revoke_page_credential(request: Request, id: str) -> Response:
-        service.revoke_credential(id)
-        target = "/login" if request.state.principal.id == id else "/credentials"
+    def revoke_page_credential(caller: Caller, id: str) -> Response:
+        service.credentials.revoke(id)
+        target = "/login" if caller.id == id else "/credentials"
         return RedirectResponse(target, status_code=303)
 
     @admin.get("/api/credentials")
     def list_credentials() -> list[dict]:
-        return service.list_credentials()
+        return service.credentials.records()
 
     @admin.post("/api/credentials", status_code=201)
     def create_credential(payload: CredentialInput) -> JSONResponse:
@@ -291,14 +312,14 @@ def mount_admin(
                 "Credential expiry must be an ISO 8601 date and time"
             ) from None
         return JSONResponse(
-            service.create_credential(payload.name, payload.permissions, expires_at),
+            service.credentials.create(payload.name, payload.permissions, expires_at),
             status_code=201,
             headers={"Cache-Control": "no-store"},
         )
 
     @admin.post("/api/credentials/{id}/revoke", status_code=204)
     def revoke_credential(id: str) -> Response:
-        service.revoke_credential(id)
+        service.credentials.revoke(id)
         return Response(status_code=204)
 
     @admin.get("/api/overview")
@@ -457,7 +478,7 @@ def mount_admin(
         return await deliver_media(request, connection_id, service.confirm_media)
 
     @delivery.post("/api/connections/{connection_id}/report", status_code=204)
-    async def report(request: Request, connection_id: str) -> Response:
+    async def report(request: Request, connection_id: str, caller: Caller) -> Response:
         """A collector's account of one run (decision 039): stored, never answered."""
         body = bytearray()
         async for chunk in request.stream():
@@ -472,13 +493,13 @@ def mount_admin(
             service.record_collector_report,
             connection_id,
             parsed,
-            credential_id=request.state.principal.id,
+            credential_id=caller.id,
         )
         if not stored:
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         return Response(status_code=204)
 
-    @app.get("/metrics", dependencies=[requires("metrics:read")])
+    @app.get("/metrics", dependencies=[requires(METRICS_READ)])
     def metrics() -> Response:
         # Set as is: Starlette would append a charset to a text media type.
         return Response(
@@ -622,10 +643,8 @@ def mount_admin(
     from src.web.analyses import analysis_pages
     from src.web.connections import connection_pages
 
-    app.include_router(
-        connection_pages(service, page), dependencies=[requires("admin")]
-    )
-    app.include_router(analysis_pages(service, page), dependencies=[requires("admin")])
+    app.include_router(connection_pages(service, page), dependencies=[requires(ADMIN)])
+    app.include_router(analysis_pages(service, page), dependencies=[requires(ADMIN)])
 
     @admin.get("/", response_class=HTMLResponse)
     def overview(request: Request) -> HTMLResponse:

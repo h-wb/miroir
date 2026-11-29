@@ -17,6 +17,7 @@ from src.analyses.views import LANES, WITHHOLDS
 from src.control.analysis import analysis_plan
 from src.control.config import ConfigurationError, ResolvedAnalysis, ResolvedMiroir
 from src.kernel.errors import OperationError
+from src.kernel.permissions import TIMELINE_READ
 from src.media.store import ObjectStore
 from src.viewer import STATIC_DIR as VIEWER_STATIC
 from src.viewer import TEMPLATES_DIR as VIEWER_TEMPLATES
@@ -56,7 +57,10 @@ def mount_viewer(shell: Shell, settings: ViewerSettings) -> None:
 
     def links() -> list[Link]:
         try:
-            return [Link(href, label) for href, label in viewer_part.links(settings)]
+            return [
+                Link(href, label, TIMELINE_READ)
+                for href, label in viewer_part.links(settings)
+            ]
         except (ConfigurationError, OperationError):
             # A configuration that does not load links nothing; its pages say why.
             return []
@@ -73,7 +77,7 @@ def mount_viewer(shell: Shell, settings: ViewerSettings) -> None:
     )
 
     for router in viewer_part.routers(settings, shell.page):
-        shell.app.include_router(router, dependencies=[requires("timeline:read")])
+        shell.app.include_router(router, dependencies=[requires(TIMELINE_READ)])
 
 
 def viewer_configuration(miroir: ResolvedMiroir) -> ViewerConfiguration:

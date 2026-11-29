@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.control.config import ConfigurationError, load_miroir
 from src.integrations.registry import INTEGRATIONS
+from src.kernel.permissions import grantable
 
 if TYPE_CHECKING:
     from src.control.config import ResolvedMiroir
@@ -129,7 +130,12 @@ def main(argv: list[str] | None = None) -> int:
         "create", help="Create a token and print its secret once"
     )
     create.add_argument("--name", required=True)
-    create.add_argument("--permission", action="append", required=True)
+    create.add_argument(
+        "--permission",
+        action="append",
+        required=True,
+        help="One of: " + ", ".join(p.name for p in grantable()),
+    )
     create.add_argument("--expires-days", type=int)
     revoke = actions.add_parser("revoke", help="Revoke a credential")
     revoke.add_argument("id")
@@ -415,7 +421,8 @@ def _orchestrate(
 
 
 def _access_credentials(args: argparse.Namespace, store: Any) -> int:
-    from src.control.service import InlineExecutor, MiroirService, credential_expiry
+    from src.control.credentials import expiry_in_days
+    from src.control.service import InlineExecutor, MiroirService
     from src.kernel.errors import OperationError
 
     store.migrate()
@@ -424,14 +431,14 @@ def _access_credentials(args: argparse.Namespace, store: Any) -> int:
     )
     try:
         if args.credential_action == "list":
-            return _print(service.list_credentials())
+            return _print(service.credentials.records())
         if args.credential_action == "create":
             return _print(
-                service.create_credential(
-                    args.name, args.permission, credential_expiry(args.expires_days)
+                service.credentials.create(
+                    args.name, args.permission, expiry_in_days(args.expires_days)
                 )
             )
-        service.revoke_credential(args.id)
+        service.credentials.revoke(args.id)
         return _print({"revoked": args.id})
     except (ConfigurationError, OperationError) as error:
         print(str(error), file=sys.stderr)

@@ -16,6 +16,17 @@ from src.cli.view import viewer_app
 from src.control.operations import credentials, delivery_tokens, schema_info
 from src.control.service import MiroirService
 from src.kernel.errors import OperationError
+from src.kernel.permissions import (
+    CATALOGUE,
+    DELIVER,
+    CredentialRecord,
+    Permission,
+    allows,
+    check_grant,
+    definition,
+    grantable,
+    opening_pages,
+)
 from src.viewer.settings import ViewerSettings
 from src.web.shell.auth import (
     ACCESS_COOKIE,
@@ -26,6 +37,7 @@ from src.web.shell.auth import (
     PermissionCheck,
     Principal,
     is_public,
+    requires,
 )
 from tests.test_collector_reports import (
     ADMIN,
@@ -40,7 +52,7 @@ from tests.test_collector_reports import (
 class AccessTokenTests(unittest.TestCase):
     def test_sign_verify_expired_and_tampered(self):
         signer = AccessTokens(ADMIN)
-        principal = Principal("synthetic", ("timeline:read",))
+        principal = Principal("token", "synthetic", ("timeline:read",))
         with patch("src.web.shell.auth.time", return_value=10_000):
             token = signer.sign(principal)
             self.assertEqual(signer.verify(token), (principal, 10_600))
@@ -51,6 +63,49 @@ class AccessTokenTests(unittest.TestCase):
                 AccessTokens("other-synthetic-key").verify(token), "invalid"
             )
             self.assertEqual(signer.verify(signer.sign(principal, ttl=-1)), "expired")
+
+
+class CatalogueTests(unittest.TestCase):
+    def test_what_each_permission_opens(self):
+        self.assertTrue(allows(["admin"], "timeline:read"))
+        self.assertFalse(allows(["admin"], "metrics:read"))
+        self.assertFalse(allows(["admin"], "deliver:screen"))
+        self.assertFalse(allows(["timeline:read"], "admin"))
+        self.assertTrue(allows(["deliver:screen"], "deliver:screen"))
+        self.assertFalse(allows(["deliver:screen"], "deliver:browser"))
+        self.assertEqual(DELIVER.of({"connection_id": "screen"}), "deliver:screen")
+        self.assertIs(definition("deliver:screen"), DELIVER)
+        self.assertIsNone(definition("deliver:"))
+        self.assertEqual(opening_pages(["metrics:read", "admin"]), ("admin",))
+
+    def test_what_a_token_may_be_granted(self):
+        self.assertEqual(
+            check_grant(["timeline:read", "timeline:read"]), ("timeline:read",)
+        )
+        for names, message in (
+            ([], "at least one"),
+            (["owner"], "Unknown permission"),
+            (["deliver:screen"], "connection's page"),
+        ):
+            with (
+                self.subTest(names=names),
+                self.assertRaisesRegex(OperationError, message),
+            ):
+                check_grant(names)
+        self.assertNotIn(DELIVER, grantable())
+
+    def test_a_route_can_only_require_a_catalogued_permission(self):
+        with self.assertRaises(ValueError):
+            requires(Permission("timline:read", "A typo"))
+
+    def test_secrets_say_what_they_are(self):
+        signer = AccessTokens(ADMIN)
+        self.assertTrue(
+            signer.sign(Principal("token", "a", ("timeline:read",))).startswith(
+                "miroir_at_"
+            )
+        )
+        self.assertEqual(signer.verify("miroir_tok_" + "a" * 43), "invalid")
 
 
 class CredentialTests(ReportFixture):
@@ -81,20 +136,22 @@ class CredentialTests(ReportFixture):
             for route, dependencies in routes(app):
                 if not is_public(route.path):
                     with self.subTest(path=route.path, methods=route.methods):
-                        self.assertTrue(
-                            any(
-                                isinstance(d.dependency, PermissionCheck)
-                                for d in dependencies
-                            )
-                        )
+                        checks = [
+                            d.dependency
+                            for d in dependencies
+                            if isinstance(d.dependency, PermissionCheck)
+                        ]
+                        self.assertTrue(checks)
+                        for check in checks:
+                            self.assertIn(check.permission, CATALOGUE)
 
     def test_permission_matrix(self):
-        timeline = self.service.create_credential("Timeline", ["timeline:read"])[
+        timeline = self.service.credentials.create("Timeline", ["timeline:read"])[
             "secret"
         ]
-        revoked = self.service.create_credential("Revoked", ["admin"])
-        self.service.revoke_credential(revoked["id"])
-        expired = self.service.create_credential(
+        revoked = self.service.credentials.create("Revoked", ["admin"])
+        self.service.credentials.revoke(revoked["id"])
+        expired = self.service.credentials.create(
             "Expired", ["admin"], datetime.now(timezone.utc) - timedelta(days=1)
         )
         session = self.client_for(self.serve_app)
@@ -133,6 +190,14 @@ class CredentialTests(ReportFixture):
                     if status == 403 and path.startswith("/api/"):
                         self.assertEqual(response.json(), {"error": "forbidden"})
 
+    def test_new_delivery_and_session_secrets_are_prefixed(self):
+        self.assertTrue(
+            self.service.create_delivery_token("screen").startswith("miroir_dlv_")
+        )
+        session = self.client_for(self.serve_app)
+        session.post("/login", data={"token": ADMIN})
+        self.assertTrue(session.cookies[SESSION_COOKIE].startswith("miroir_ses_"))
+
     def test_management_exchange_and_revocation(self):
         serve = self.client_for(self.serve_app)
         view = self.client_for(self.view_app)
@@ -149,7 +214,7 @@ class CredentialTests(ReportFixture):
                 400,
             )
         with self.assertRaisesRegex(OperationError, "connection's page"):
-            self.service.create_credential("Phone", ["deliver:screen"])
+            self.service.credentials.create("Phone", ["deliver:screen"])
         response = serve.post(
             "/api/credentials",
             headers=bearer(ADMIN),
@@ -180,14 +245,14 @@ class CredentialTests(ReportFixture):
             view.get("/api/timeline/health", headers=access).status_code, 503
         )
         first_use = next(
-            c for c in self.service.list_credentials() if c["id"] == credential["id"]
+            c for c in self.service.credentials.records() if c["id"] == credential["id"]
         )["last_used_at"]
         self.assertIsNotNone(first_use)
         self.assertEqual(serve.get("/api/credentials", headers=access).status_code, 403)
         self.assertEqual(
             next(
                 c
-                for c in self.service.list_credentials()
+                for c in self.service.credentials.records()
                 if c["id"] == credential["id"]
             )["last_used_at"],
             first_use,
@@ -209,7 +274,7 @@ class CredentialTests(ReportFixture):
     def test_login_refresh_logout_and_expired_view_paths(self):
         serve = self.client_for(self.serve_app)
         view = self.client_for(self.view_app)
-        mixed = self.service.create_credential(
+        mixed = self.service.credentials.create(
             "Phone", ["timeline:read", "metrics:read"]
         )["secret"]
         with patch("src.web.shell.auth.time", return_value=10_000):
@@ -220,7 +285,7 @@ class CredentialTests(ReportFixture):
                 self.assertIn(attribute, cookie)
         old = dict(serve.cookies)
         (session,) = [
-            c for c in self.service.list_credentials() if c["kind"] == "session"
+            c for c in self.service.credentials.records() if c["kind"] == "session"
         ]
         self.assertEqual(session["permissions"], ["timeline:read"])
         self.assertEqual(serve.get("/api/credentials").status_code, 403)
@@ -273,7 +338,9 @@ class CredentialTests(ReportFixture):
         self.assertFalse(serve.cookies)
         self.assertTrue(
             next(
-                c for c in self.service.list_credentials() if c["id"] == session["id"]
+                c
+                for c in self.service.credentials.records()
+                if c["id"] == session["id"]
             )["revoked_at"]
         )
         serve.cookies.update({**old, ACCESS_COOKIE: renewed})
@@ -317,7 +384,7 @@ class CredentialTests(ReportFixture):
                 )
                 if has_id:
                     with patch(
-                        "src.control.service.load_miroir_id",
+                        "src.control.credentials.load_miroir_id",
                         side_effect=AssertionError("ID already cached"),
                     ):
                         self.assertEqual(serve.get("/api/credentials").status_code, 200)
@@ -334,9 +401,9 @@ class CredentialTests(ReportFixture):
         self.assertNotIn("set-cookie", refused.headers)
         self.assertEqual(serve.post("/auth/refresh").status_code, 204)
         (session,) = [
-            c for c in self.service.list_credentials() if c["kind"] == "session"
+            c for c in self.service.credentials.records() if c["kind"] == "session"
         ]
-        self.service.revoke_credential(session["id"])
+        self.service.credentials.revoke(session["id"])
         for client in (view, serve):
             with self.subTest(app=client.app):
                 logout = client.post("/logout")
@@ -356,7 +423,7 @@ class CredentialTests(ReportFixture):
         )
         self.assertEqual(serve.post("/login", data={"token": ADMIN}).status_code, 303)
         (current,) = [
-            c for c in self.service.list_credentials() if c["kind"] == "session"
+            c for c in self.service.credentials.records() if c["kind"] == "session"
         ]
         self.assertNotEqual(current["id"], session["id"])
         self.assertEqual(current["name"], "Browser session")
@@ -379,7 +446,7 @@ class CredentialTests(ReportFixture):
         self.store.migrate()
         self.store.migrate()
         self.assertFalse(sa.inspect(self.store.engine).has_table("delivery_tokens"))
-        (migrated,) = self.service.list_credentials()
+        (migrated,) = self.service.credentials.records()
         self.assertEqual(migrated["name"], "screen delivery")
         self.assertEqual(migrated["created_at"], created.isoformat())
         self.assertEqual(
@@ -412,13 +479,15 @@ class CredentialPageAndCliTests(ReportFixture):
             data={"name": "Phone", "permissions": ["timeline:read"]},
         )
         self.assertEqual(made.status_code, 200)
-        phone = next(c for c in self.service.list_credentials() if c["name"] == "Phone")
+        phone = next(
+            c for c in self.service.credentials.records() if c["name"] == "Phone"
+        )
         secret = made.text.split('aria-label="Credential secret" type="text" value="')[
             1
         ].split('"')[0]
         self.assertEqual(
-            self.service.check_credential(secret, ("token",)),
-            (phone["id"], ("timeline:read",)),
+            self.service.credentials.check(secret, ("token",)),
+            CredentialRecord(phone["id"], "token", ("timeline:read",)),
         )
         self.assertNotIn(secret, self.client.get("/credentials").text)
         refused = self.client.post(
@@ -427,18 +496,18 @@ class CredentialPageAndCliTests(ReportFixture):
         self.assertEqual(refused.status_code, 400)
         revoked = self.client.post(f"/credentials/{phone['id']}/revoke")
         self.assertEqual(revoked.headers["Location"], "/credentials")
-        self.assertIsNone(self.service.check_credential(secret, ("token",)))
+        self.assertIsNone(self.service.credentials.check(secret, ("token",)))
 
     def test_revoking_the_own_session_logs_out(self):
         session = next(
-            c for c in self.service.list_credentials() if c["kind"] == "session"
+            c for c in self.service.credentials.records() if c["kind"] == "session"
         )
         revoked = self.client.post(f"/credentials/{session['id']}/revoke")
         self.assertEqual(revoked.headers["Location"], "/login")
         self.assertEqual(self.client.get("/credentials").status_code, 303)
 
     def test_a_timeline_reader_cannot_open_the_page(self):
-        made = self.service.create_credential("Phone", ["timeline:read"])
+        made = self.service.credentials.create("Phone", ["timeline:read"])
         reader = TestClient(
             admin_app(self.service, ADMIN), base_url="https://miroir.example"
         )
@@ -474,6 +543,7 @@ class CredentialPageAndCliTests(ReportFixture):
         self.assertEqual(code, 0)
         made = json.loads(out)
         self.assertEqual(made["permissions"], ["metrics:read"])
+        self.assertTrue(made["secret"].startswith("miroir_tok_"))
         code, out, _ = run("list")
         self.assertEqual(code, 0)
         self.assertIn(made["id"], out)
@@ -486,5 +556,5 @@ class CredentialPageAndCliTests(ReportFixture):
         )
         self.assertEqual(code, 1)
         self.assertEqual(run("revoke", made["id"])[0], 0)
-        self.assertIsNone(self.service.check_credential(made["secret"], ("token",)))
+        self.assertIsNone(self.service.credentials.check(made["secret"], ("token",)))
         self.assertEqual(run("revoke", "0123456789abcdef")[0], 1)

@@ -239,7 +239,7 @@ class OnboardingTests(WebFixture):
         # Retrying setup and viewing settings cannot silently replace a working token.
         self.client.post("/connections/new_health/setup", data={"method": "webhook"})
         self.assertEqual(
-            self.service.check_credential(token, ("delivery",))[1],
+            self.service.credentials.check(token, ("delivery",)).permissions,
             ("deliver:new_health",),
         )
         settings = self.client.get("/connections/new_health/settings")

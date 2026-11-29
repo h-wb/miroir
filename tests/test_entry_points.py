@@ -283,6 +283,24 @@ class SplitTests(unittest.TestCase):
                 response = self.admin.get(url, follow_redirects=False)
                 self.assertEqual(response.status_code, 404)
 
+    def test_a_timeline_reader_lands_on_the_timeline_and_sees_its_links(self):
+        reader = self.service.credentials.create("Phone", ["timeline:read"])["secret"]
+        admin = TestClient(self.admin.app, follow_redirects=False)
+        login = admin.post("/login", data={"token": reader})
+        self.assertEqual(
+            (login.status_code, login.headers["location"]), (303, "/timeline")
+        )
+        self.assertEqual(admin.get("/").status_code, 403)
+        self.view.cookies.set(ACCESS_COOKIE, login.cookies[ACCESS_COOKIE])
+        self.assertEqual(header(self.view.get("/timeline").text), HEADER[3:])
+        # The administrator still lands on the process's home, with every link.
+        self.assertEqual(
+            TestClient(self.admin.app, follow_redirects=False)
+            .post("/login", data={"token": TOKEN})
+            .headers["location"],
+            "/",
+        )
+
 
 class SplitTimelineTests(TimelineApiFixture):
     """`view` over the built synthetic day, with a login made by `serve`."""

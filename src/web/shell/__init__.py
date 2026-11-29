@@ -11,9 +11,7 @@ adds its routes to `Shell.app` or hands them to `Shell.mount`; the composition
 root (`src.cli`) decides which parts a process mounts. It imports only the kernel.
 """
 
-import hmac
 import logging
-import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,14 +25,14 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
 
+from src.kernel.permissions import Permission, opening_pages
 from src.web.shell.auth import (
     ACCESS_COOKIE,
     ACCESS_TTL,
     SESSION_TTL,
     VIEW_TTL,
-    AccessTokens,
+    Authenticator,
     CredentialStore,
-    DeliveryUnavailable,
     Forbidden,
     Principal,
     bearer_token,
@@ -89,6 +87,8 @@ class Link:
 
     href: str
     label: str
+    # What it takes to open: a header shows a link only to who may follow it.
+    permission: Permission | None = None
 
 
 def _no_links() -> Sequence[Link]:
@@ -155,12 +155,8 @@ class Shell:
         """`home` is where a login lands: the page of this process to start on."""
         if len(token) < 16:
             raise ValueError("MIROIR_API_TOKEN must be at least 16 characters")
-        self._token = token
         self._home = home
-        self._access = AccessTokens(token)
-        self._credentials = credentials
-        self._metrics_token = metrics_token
-        self._admin = Principal("admin", ("admin",))
+        self.auth = Authenticator(token, credentials, metrics_token)
         self._parts: list[Part] = []
         # Each part that widens the policy: its paths and its policy.
         self._policies: list[tuple[tuple[str, ...], str]] = []
@@ -180,78 +176,6 @@ class Shell:
             title="Miroir", docs_url=None, redoc_url=None, openapi_url=None
         )
         self._routes()
-
-    def accepts(self, token: str) -> bool:
-        """Whether this is the admin token."""
-        return hmac.compare_digest(token.encode(), self._token.encode())
-
-    def _checked(self, secret: str, kinds: tuple[str, ...]) -> Principal | None:
-        if not secret or self._credentials is None:
-            return None
-        match = self._credentials.check_credential(secret, kinds)
-        return Principal(*match) if match else None
-
-    def _session(self, request: Request) -> Principal | None:
-        if not same_origin(request):
-            return None
-        return self._checked(request.cookies.get(SESSION_COOKIE, ""), ("session",))
-
-    def _login_principal(self, secret: str) -> Principal | None:
-        if self.accepts(secret):
-            return self._admin
-        principal = self._checked(secret, ("token",))
-        return principal if principal and principal.allows("timeline:read") else None
-
-    def _signed_principal(self, token: str) -> tuple[Principal | None, bool]:
-        verified = self._access.verify(token)
-        if isinstance(verified, str):
-            return None, verified == "expired"
-        principal, _ = verified
-        if self._credentials is not None and principal.id != "admin":
-            active = self._credentials.active_credential(principal.id)
-            if active is None:
-                return None, False
-            principal = Principal(
-                principal.id, tuple(p for p in principal.permissions if p in active)
-            )
-        return principal, False
-
-    def _authenticate(self, request: Request) -> tuple[Principal | None, bool, bool]:
-        """Return the principal, whether access expired and whether to renew it."""
-        secret = bearer_token(request)
-        if secret is not None:
-            if self.accepts(secret):
-                return self._admin, False, False
-            if (
-                self._credentials is not None
-                and self._metrics_token
-                and hmac.compare_digest(secret.encode(), self._metrics_token.encode())
-            ):
-                return Principal("metrics", ("metrics:read",)), False, False
-            if "." in secret:
-                principal, expired = self._signed_principal(secret)
-                return principal, expired, False
-            return self._checked(secret, ("token", "delivery")), False, False
-        if not same_origin(request):
-            return None, False, False
-        access = request.cookies.get(ACCESS_COOKIE, "")
-        if self._credentials is not None and SESSION_COOKIE in request.cookies:
-            session = self._session(request)
-            if session is None:
-                return None, False, False
-            verified = self._access.verify(access)
-            renew = (
-                isinstance(verified, str)
-                or verified[0] != session
-                or verified[1] - time.time() <= ACCESS_TTL / 2
-            )
-            return session, False, renew
-        principal, expired = self._signed_principal(access)
-        return principal, expired, False
-
-    def _touch(self, principal: Principal) -> None:
-        if self._credentials is not None and principal.id not in ("admin", "metrics"):
-            self._credentials.touch_credential(principal.id)
 
     @staticmethod
     def _cookie(
@@ -278,12 +202,12 @@ class Shell:
     ) -> None:
         # Keep an expired serve token available to view, so it can send the browser
         # to the refresh route even after a long idle period.
-        lifetime = cookie_ttl or (SESSION_TTL if self._credentials is not None else ttl)
+        lifetime = cookie_ttl or (SESSION_TTL if self.auth.records_sessions else ttl)
         self._cookie(
             response,
             request,
             ACCESS_COOKIE,
-            self._access.sign(principal, ttl),
+            self.auth.tokens.sign(principal, ttl),
             lifetime,
         )
 
@@ -324,9 +248,30 @@ class Shell:
         for router in routers:
             self.app.include_router(router)
 
-    def navigation(self) -> list[Link]:
-        """The header's links: each part's, in the order they were mounted."""
-        return [link for part in self._parts for link in part.links()]
+    def navigation(self, request: Request | None = None) -> list[Link]:
+        """The header's links: each part's, in the order they were mounted,
+        those the caller may open when a request is given."""
+        links = [link for part in self._parts for link in part.links()]
+        if request is None:
+            return links
+        principal = getattr(request.state, "principal", None)
+        return [link for link in links if self._opens(principal, link)]
+
+    @staticmethod
+    def _opens(principal: Principal | None, link: Link) -> bool:
+        if link.permission is None:
+            return True
+        return principal is not None and principal.allows(link.permission)
+
+    def landing(self, principal: Principal) -> str:
+        """Where a login lands: this process's home when the caller may open
+        it, else the first header link they may open."""
+        links = self.navigation()
+        home = [link for link in links if link.href == self._home]
+        if not home or all(self._opens(principal, link) for link in home):
+            return self._home
+        allowed = [link.href for link in links if self._opens(principal, link)]
+        return allowed[0] if allowed else self._home
 
     def page(self, request: Request, name: str, **context: Any) -> HTMLResponse:
         context["notice"] = self._notices.get(request.query_params.get("notice", ""))
@@ -356,15 +301,14 @@ class Shell:
             path = request.url.path
             if is_public(path):
                 return await call_next(request)
-            principal, expired, renew = await run_in_threadpool(
-                self._authenticate, request
-            )
+            found = await run_in_threadpool(self.auth.authenticate, request)
+            principal, expired = found.principal, found.expired
             if principal is None:
                 htmx = request.headers.get("hx-request") == "true"
                 target = "/login"
                 if (
                     expired
-                    and self._credentials is None
+                    and not self.auth.records_sessions
                     and (htmx or request.method == "GET")
                 ):
                     next_path = request.url.path
@@ -380,7 +324,7 @@ class Shell:
                     target = "/auth/refresh?" + urlencode(
                         {"next": local_path(next_path)}
                     )
-                if htmx and expired and self._credentials is None:
+                if htmx and expired and not self.auth.records_sessions:
                     return Response(status_code=401, headers={"HX-Redirect": target})
                 if path.startswith("/api/") or path == "/metrics":
                     return JSONResponse(
@@ -391,9 +335,9 @@ class Shell:
                     return Response(status_code=401, headers={"HX-Redirect": target})
                 return RedirectResponse(target, status_code=303)
             request.state.principal = principal
-            await run_in_threadpool(self._touch, principal)
+            await run_in_threadpool(self.auth.touch, principal)
             response = await call_next(request)
-            if renew:
+            if found.renew:
                 self._access_cookie(response, request, principal)
             return response
 
@@ -421,10 +365,6 @@ class Shell:
     def _routes(self) -> None:
         app = self.app
 
-        @app.exception_handler(DeliveryUnavailable)
-        async def delivery_unavailable(request: Request, error: Exception) -> Response:
-            return JSONResponse({"error": "unauthorized"}, status_code=401)
-
         @app.exception_handler(Forbidden)
         async def forbidden(request: Request, error: Exception) -> Response:
             if request.url.path.startswith("/api/"):
@@ -439,9 +379,7 @@ class Shell:
 
         @app.post("/login")
         def login(request: Request, token_input: str = Form(alias="token")) -> Response:
-            principal = (
-                self._login_principal(token_input) if same_origin(request) else None
-            )
+            principal = self.auth.login(token_input) if same_origin(request) else None
             if principal is None:
                 return self.templates.TemplateResponse(
                     request,
@@ -449,13 +387,11 @@ class Shell:
                     {"failed": True, "notice": None},
                     status_code=401,
                 )
-            response = RedirectResponse(self._home, status_code=303)
-            if self._credentials is not None:
-                self._touch(principal)
-                permissions = tuple(
-                    p for p in principal.permissions if p in ("admin", "timeline:read")
-                )
-                session = self._credentials.create_session(permissions)
+            response = RedirectResponse(self.landing(principal), status_code=303)
+            if self.auth.credentials is not None:
+                self.auth.touch(principal)
+                permissions = opening_pages(principal.permissions)
+                session = self.auth.credentials.create_session(permissions)
                 if session is None:
                     # Without an installation ID, only the admin can sign in;
                     # give them time to repair the file without creating a session.
@@ -467,7 +403,9 @@ class Shell:
                     credential_id, secret = session
                     self._cookie(response, request, SESSION_COOKIE, secret, SESSION_TTL)
                     self._access_cookie(
-                        response, request, Principal(credential_id, permissions)
+                        response,
+                        request,
+                        Principal("session", credential_id, permissions),
                     )
             else:
                 self._access_cookie(response, request, principal, VIEW_TTL)
@@ -480,9 +418,9 @@ class Shell:
             )
             if has_cookie and not same_origin(request):
                 return RedirectResponse("/login", status_code=303)
-            session = self._session(request)
-            if self._credentials is not None and session is not None:
-                self._credentials.revoke_credential(session.id)
+            session = self.auth.session(request)
+            if self.auth.credentials is not None and session and session.id:
+                self.auth.credentials.revoke(session.id)
             response = RedirectResponse("/login", status_code=303)
             for name in (SESSION_COOKIE, ACCESS_COOKIE):
                 self._clear_cookie(response, request, name)
@@ -493,12 +431,12 @@ class Shell:
 
         @app.api_route("/auth/refresh", methods=["GET", "POST"])
         def refresh(request: Request) -> Response:
-            principal = self._session(request)
+            principal = self.auth.session(request)
             if principal is None:
                 if request.method == "GET":
                     return RedirectResponse("/login", status_code=303)
                 return JSONResponse({"error": "unauthorized"}, status_code=401)
-            self._touch(principal)
+            self.auth.touch(principal)
             response = (
                 RedirectResponse(
                     local_path(request.query_params.get("next", "/")), status_code=303
@@ -509,17 +447,17 @@ class Shell:
             self._access_cookie(response, request, principal)
             return response
 
-        if self._credentials is not None:
+        if self.auth.records_sessions:
 
             @app.post("/api/auth/token")
             def exchange(request: Request) -> Response:
-                principal = self._login_principal(bearer_token(request) or "")
+                principal = self.auth.login(bearer_token(request) or "")
                 if principal is None:
                     return JSONResponse({"error": "unauthorized"}, status_code=401)
-                self._touch(principal)
+                self.auth.touch(principal)
                 return JSONResponse(
                     {
-                        "access_token": self._access.sign(principal),
+                        "access_token": self.auth.tokens.sign(principal),
                         "token_type": "Bearer",
                         "expires_in": ACCESS_TTL,
                         "permissions": principal.permissions,

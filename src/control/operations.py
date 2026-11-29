@@ -21,6 +21,7 @@ from typing import Any, Literal
 import sqlalchemy as sa
 
 from src.kernel.errors import OperationError
+from src.kernel.permissions import DELIVER
 from src.media import queue as media_queue
 
 SCHEMA_VERSION = 9
@@ -926,7 +927,8 @@ class MetadataStore:
     def _delivery_scope(connection_id: str) -> sa.ColumnElement[bool]:
         return sa.and_(
             credentials.c.kind == "delivery",
-            credentials.c.permissions[0].as_string() == f"deliver:{connection_id}",
+            credentials.c.permissions[0].as_string()
+            == DELIVER.of({"connection_id": connection_id}),
         )
 
     def set_delivery_token(
@@ -954,7 +956,7 @@ class MetadataStore:
                     id=uuid.uuid4().hex[:16],
                     name=f"{connection_id} delivery",
                     kind="delivery",
-                    permissions=[f"deliver:{connection_id}"],
+                    permissions=[DELIVER.of({"connection_id": connection_id})],
                     secret_hash=token_hash,
                     created_at=now,
                 )

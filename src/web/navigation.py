@@ -6,11 +6,12 @@ viewer alone: its pages carry the same header without importing the admin part
 (`src.web.app`) or the control plane's service. Imports only the web shell.
 """
 
+from src.kernel.permissions import ADMIN
 from src.web.shell import Link
 
 # Before every other part's.
 LINKS = (
-    Link("/", "Connections"),
-    Link("/config", "Configuration"),
-    Link("/credentials", "Credentials"),
+    Link("/", "Connections", ADMIN),
+    Link("/config", "Configuration", ADMIN),
+    Link("/credentials", "Credentials", ADMIN),
 )

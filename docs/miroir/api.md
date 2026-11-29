@@ -62,6 +62,14 @@ not public.
 | `MIROIR_METRICS_TOKEN`, as a bearer | `metrics:read` |
 | None | `/login`, `/logout`, `/healthz`, `/static/`, `/auth/refresh` and `/api/auth/token` (both check their own) |
 
+The permissions are one catalogue, `src/kernel/permissions.py`: a route
+requires one of its entries, and a header link names the one it takes, so a
+caller sees only the links they may follow. A login lands on the process's home
+when the caller may open it, else on the first link they may (a `timeline:read`
+login on `serve` lands on `/timeline`). Secrets say what they are: `miroir_tok_`,
+`miroir_ses_`, `miroir_dlv_`, and `miroir_at_` for an access token; delivery
+tokens made before have no prefix and still work.
+
 `admin` does not open the delivery routes or `/metrics`. `serve` checks a
 credential's secret against the metadata store on each request. `view` never
 opens the store: it takes the admin token and the ten-minute access tokens

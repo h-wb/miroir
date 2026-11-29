@@ -363,7 +363,8 @@ class RetentionTests(ReportFixture):
         old = self.tokens["screen"]
         # Authorised, then the connection is removed, then the report lands.
         self.assertEqual(
-            self.service.check_credential(old, ("delivery",))[1], ("deliver:screen",)
+            self.service.credentials.check(old, ("delivery",)).permissions,
+            ("deliver:screen",),
         )
         self.service.remove_connection("screen")
         self.assertFalse(self.record("screen", report(unreported=9)))
@@ -375,7 +376,8 @@ class RetentionTests(ReportFixture):
         old = self.tokens["screen"]
         # Authorised, removal, re-creation with a new token, then the insert.
         self.assertEqual(
-            self.service.check_credential(old, ("delivery",))[1], ("deliver:screen",)
+            self.service.credentials.check(old, ("delivery",)).permissions,
+            ("deliver:screen",),
         )
         self.service.remove_connection("screen")
         self.service.create_connection("screenmemory", "screen", {}, {})
@@ -563,7 +565,7 @@ class MetricsDisabledTests(ReportFixture):
         self.assertEqual(
             self.client.get("/metrics", headers=bearer(METRICS)).status_code, 401
         )
-        token = self.service.create_credential("Scraper", ["metrics:read"])["secret"]
+        token = self.service.credentials.create("Scraper", ["metrics:read"])["secret"]
         self.assertEqual(
             self.client.get("/metrics", headers=bearer(token)).status_code, 200
         )
