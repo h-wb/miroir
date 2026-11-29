@@ -42,9 +42,8 @@ stops collection with a fixed error.
 | `settle_seconds` | 0 | Send a message only once it is this old (normal passes only) |
 | `max_rows` | 20000 | Messages per batch (1 to 200,000) |
 | `media` | false | Upload attachment files that are on disk |
-| `home` | user's home | Home directory for `~` in attachment paths and for the address book; set this for a restored copy |
+| `home` | user's home | Home directory for `~` in attachment paths; set this for a restored copy |
 | `media_max_mb` | 500 | Maximum attachment size in MiB (1 to 5000); larger files count as `too_large` |
-| `names` | false | Send address book names for the handles in Messages |
 
 The collector keeps a fingerprint of the database's layout (the table and column
 names it reads) with its cursor. When a system update changes that layout, the
@@ -97,25 +96,8 @@ advancing the saved cursor.
 
 ### Contact names
 
-The packages no longer read these names: they come from the Nextcloud address
-books ([Nextcloud contacts](nextcloud-contacts.md),
-[Contact names come from Nextcloud](../decisions/2026-11-28-nextcloud-contacts.md)).
-The option and the `contacts` table stay; an installation that names people
-from Nextcloud turns `names` off.
-
-When `names` is enabled, the collector reads the Mac's AddressBook-v22 databases
-under `<home>/Library/Application Support/AddressBook`, including account
-databases in `Sources`. Only handles in Messages are sent, not the whole address
-book. Email addresses match without regard to case, using the address book's
-normalized address when present. Phone numbers match by digits (at least seven),
-with a leading `1` on an 11-digit number optional. Matching cards that agree
-are treated as one. If they disagree, the handle is counted in
-`names_ambiguous` and no name is sent for it.
-
-Names are not masked. The collector sends the whole matched set when it changes,
-but not during a resend. If it can name nobody, it sends no contact records and
-does not erase names already loaded. Missing, unreadable or incompatible address
-books count as `names_unavailable` without stopping message or file collection.
+The collector does not send contact names. The messages and timeline packages
+get them from the [Nextcloud contacts source](nextcloud-contacts.md).
 
 ### Attachment files
 
@@ -281,7 +263,7 @@ The join tables are read for their two row numbers only; `chat_message_join`'s
 | `chat_messages` | `chat_guid`, `message_guid` | Messages in chats |
 | `message_attachments` | `message_guid`, `attachment_guid` | Attachments on messages |
 | `chat_handles` | `chat_guid`, `handle`, `handle_service` | Chat participants |
-| `contacts` | `handle` | Matched address book names: `first_name`, `last_name`, `nickname`, `organization`. No model reads it |
+| `contacts` | `handle` | Legacy contact rows from older collectors: `first_name`, `last_name`, `nickname`, `organization`. No model reads it |
 
 The raw dates are the database's own integers: seconds since 2001-01-01, or
 nanoseconds when 10^12 or more either side of 0 (an attachment's

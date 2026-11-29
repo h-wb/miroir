@@ -1,9 +1,10 @@
-"""Collect Apple Messages rows, attachment files and address book names."""
+"""Collect Apple Messages rows and attachment files."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import re
 import sqlite3
@@ -18,7 +19,7 @@ from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, TypeGuard
 from urllib.parse import quote
 
-from pydantic import BeforeValidator, Field
+from pydantic import BeforeValidator, Field, model_validator
 
 from ..batch import BatchWriter
 from ..errors import Failure
@@ -98,7 +99,6 @@ _KEYS = {
     "chat_message": ("chat_guid", "message_guid"),
     "message_attachment": ("message_guid", "attachment_guid"),
     "chat_handle": ("chat_guid", "handle", "handle_service"),
-    "contact": ("handle",),
 }
 _REQUIRED = {
     "message": {"guid", "date"},
@@ -169,7 +169,16 @@ class AppleMessagesOptions(Options):
     media: bool = False
     home: UserPath = Field(default="~", validate_default=True)
     media_max_mb: int = Field(default=500, ge=1, le=5000)
-    names: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ignore_legacy_names(cls, value: object) -> object:
+        if isinstance(value, dict) and "names" in value:
+            logging.getLogger(__name__).warning(
+                "names is no longer an option; contact names come from Nextcloud"
+            )
+            return {key: item for key, item in value.items() if key != "names"}
+        return value
 
     @property
     def attachments(self) -> Path:
@@ -182,7 +191,6 @@ class AppleMessagesCursor(Cursor):
     anchors: list[Anchor] = Field(default_factory=list, max_length=8)
     chats_digest: Digest = ""
     handles_digest: Digest = ""
-    contacts_digest: Digest = ""
     # SHA-256 of (guid, date_edited, date_retracted) of the sent messages that
     # were edited or unsent: when it changes, all of them are sent again.
     edits: Digest = ""
@@ -192,6 +200,16 @@ class AppleMessagesCursor(Cursor):
     attachments: dict[Digest, AttachmentAck] = Field(default_factory=dict)
     attachment_floor: int | None = None
     attachment_since: int | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_legacy_digest(cls, value: object) -> object:
+        # Both the saved cursor and a pending batch may predate this change.
+        if isinstance(value, dict) and "contacts_digest" in value:
+            return {
+                key: item for key, item in value.items() if key != "contacts_digest"
+            }
+        return value
 
     def acknowledged(self, now: float) -> AppleMessagesCursor:
         return self.model_copy(
@@ -223,12 +241,6 @@ class AppleMessages(Source[AppleMessagesOptions, AppleMessagesCursor]):
             raise Failure("collect", "source") from None
         if options.media:
             dirs.append(options.attachments)
-        if options.names:
-            try:
-                for book in _address_books(options.home):
-                    dirs.extend((book.parent.resolve(), book.resolve().parent))
-            except (OSError, RuntimeError, ValueError):
-                pass  # An inaccessible address book must not stop collection.
         return dirs
 
     def media(self, options: AppleMessagesOptions) -> Media | None:
@@ -843,101 +855,6 @@ def _blob_hex(value: bytes) -> dict[str, str]:
     return {"blob": value.hex()}
 
 
-_NAME_FIELDS = ("first_name", "last_name", "nickname", "organization")
-_BOOK_FILE = "AddressBook-v22.abcddb"
-
-
-def _address_books(home: Path) -> list[Path]:
-    root = home / "Library/Application Support/AddressBook"
-    sources = root / "Sources"
-    try:
-        candidates = [
-            folder / _BOOK_FILE for folder in sources.iterdir() if folder.is_dir()
-        ]
-    except FileNotFoundError:
-        candidates = []
-    books = []
-    for path in sorted([root / _BOOK_FILE, *candidates]):
-        try:
-            path.stat()
-        except FileNotFoundError:
-            continue
-        books.append(path)
-    return books
-
-
-def _phone(value: str) -> str | None:
-    digits = "".join(char for char in value if char.isdigit())
-    if len(digits) == 11 and digits.startswith("1"):
-        return digits[1:]
-    return digits if len(digits) >= 7 else None
-
-
-def _address(value: str) -> str | None:
-    return _email(value) if "@" in value else _phone(value)
-
-
-def _email(value: str) -> str | None:
-    return value.lower() if "@" in value else None
-
-
-def _book_matches(
-    db: sqlite3.Connection, addresses: set[str], matches: dict[str, list[Row]]
-) -> None:
-    # A repeated phone/email on the same card is still only one match.
-    owners: dict[int, set[str]] = {}
-    for table, field, normalize in (
-        ("ZABCDPHONENUMBER", "p.ZFULLNUMBER", _phone),
-        ("ZABCDEMAILADDRESS", "coalesce(p.ZADDRESSNORMALIZED, p.ZADDRESS)", _email),
-    ):
-        for owner, value in db.execute(f"SELECT p.ZOWNER, {field} FROM {table} p"):
-            if (
-                isinstance(value, str)
-                and (key := normalize(value)) is not None
-                and key in addresses
-            ):
-                owners.setdefault(owner, set()).add(key)
-    for pk, *values in db.execute(
-        "SELECT Z_PK, ZFIRSTNAME, ZLASTNAME, ZNICKNAME, ZORGANIZATION "
-        "FROM ZABCDRECORD ORDER BY Z_PK"
-    ):
-        if pk not in owners:
-            continue
-        fields = {
-            field: _clean(value) if isinstance(value, str) and value.strip() else None
-            for field, value in zip(_NAME_FIELDS, values, strict=True)
-        }
-        if any(fields.values()):
-            for key in owners[pk]:
-                matches.setdefault(key, []).append(fields)
-
-
-def _contacts(home: Path, handles: list[Row]) -> tuple[list[Row], int, int]:
-    addresses = {
-        handle: _address(handle) for row in handles if _valid_key(handle := row["id"])
-    }
-    try:
-        books = _address_books(home)
-        if not books:
-            return [], 1, 0
-        keys = {key for key in addresses.values() if key is not None}
-        matches: dict[str, list[Row]] = {}
-        for path in books:
-            with _snapshot(path) as db:
-                _book_matches(db, keys, matches)
-    except (sqlite3.Error, OSError, RuntimeError, ValueError):
-        return [], 1, 0
-    contacts = []
-    ambiguous = 0
-    for handle, key in sorted(addresses.items()):
-        if key is not None and (records := matches.get(key)):
-            if any(record != records[0] for record in records[1:]):
-                ambiguous += 1
-            else:
-                contacts.append({"handle": handle, **records[0]})
-    return contacts, 0, ambiguous
-
-
 def _collect_rows(
     db: sqlite3.Connection,
     options: AppleMessagesOptions,
@@ -964,11 +881,8 @@ def _collect_rows(
         edits = _edits_digest(edited)
     rows = {"message": sent, **_message_links(db, columns, sent)} if sent else {}
     chats_digest, handles_digest = cursor.chats_digest, cursor.handles_digest
-    contacts_digest = cursor.contacts_digest
     diagnostics = {
         "layout_changed": int(bool(saved_layout) and saved_layout != layout),
-        "names_unavailable": 0,
-        "names_ambiguous": 0,
     }
     next_cursor = cursor.model_copy(
         update={
@@ -985,16 +899,6 @@ def _collect_rows(
             rows.update(chats)
         if handles_digest != cursor.handles_digest:
             rows.update(handles)
-        if options.names:
-            (
-                contacts,
-                diagnostics["names_unavailable"],
-                diagnostics["names_ambiguous"],
-            ) = _contacts(options.home, handles["handle"])
-            if not diagnostics["names_unavailable"]:
-                contacts_digest = _digest({"contact": contacts}) if contacts else ""
-            if contacts and contacts_digest != cursor.contacts_digest:
-                rows["contact"] = contacts
         next_cursor = _track_attachments(
             db, columns, options, cursor, next_cursor, rows
         )
@@ -1004,7 +908,6 @@ def _collect_rows(
             update={
                 "chats_digest": chats_digest,
                 "handles_digest": handles_digest,
-                "contacts_digest": contacts_digest,
             }
         ),
         more,
@@ -1078,6 +981,8 @@ def _mask(record: Row, fields: tuple[str, ...], masker: Masker) -> Counter[str]:
 
 def _write(out: Path, now: float, rows: dict[str, list[Row]], masker: Masker) -> Row:
     counts: Row = dict.fromkeys(_KEYS, 0)
+    # The version 1 trailer still requires a count for this legacy row type.
+    counts["contact"] = 0
     counts["unreadable"] = 0
     skipped = resent = 0
     masked: Counter[str] = Counter()

@@ -134,6 +134,9 @@ later gets a connection live quickly. Zen origins and bookmarks are not filtered
 by `since` and are not included in a resend. Each source's other options are on
 its page, linked under [Sources](#sources).
 
+For Apple Messages, remove `names` from `options` if present: it is ignored with
+a warning. Contact names come from the [Nextcloud contacts source](../docs/sources/nextcloud-contacts.md).
+
 ## Masking
 
 Text is masked before it is written to a batch, by the collector's fixed rules and

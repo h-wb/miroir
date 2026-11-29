@@ -94,7 +94,7 @@ def serve_collector_target(test, root, integration):
 
 @unittest.skipIf(sys.version_info < (3, 12), "collector requires Python 3.12")
 class AppleMessagesContractTests(unittest.TestCase):
-    def test_repairs_late_attachment_key_and_loads_collected_contacts(self):
+    def test_repairs_late_attachment_key(self):
         collector = Path(__file__).resolve().parents[1] / "collector"
         with patch.object(sys, "path", [str(collector), *sys.path]):
             from miroir_collector.cli import main
@@ -120,14 +120,6 @@ class AppleMessagesContractTests(unittest.TestCase):
                 INSERT INTO message_attachment_join VALUES (1, 1);
             """
             )
-        with closing(sqlite3.connect(fixture.address_book(home))) as db:
-            db.executescript(
-                fixture.BOOK_SCHEMA
-                + """
-                INSERT INTO ZABCDRECORD VALUES (1, 'Ada', 'Example', NULL, NULL);
-                INSERT INTO ZABCDEMAILADDRESS VALUES (1, 'Person@example.org', NULL);
-            """
-            )
         token, url, objects, metadata = serve_collector_target(
             self, root, "apple_messages"
         )
@@ -146,7 +138,6 @@ class AppleMessagesContractTests(unittest.TestCase):
                                 "database": str(database),
                                 "home": str(home),
                                 "media": True,
-                                "names": True,
                             },
                         }
                     ],
@@ -203,12 +194,6 @@ class AppleMessagesContractTests(unittest.TestCase):
                     ).fetchall(),
                     [(expected,)],
                 )
-            self.assertEqual(
-                db.execute(
-                    "SELECT handle, first_name, last_name FROM apple_rows.contacts"
-                ).fetchall(),
-                [("person@example.org", "Ada", "Example")],
-            )
 
     def test_collected_batch_matches_connector_format(self):
         collector = Path(__file__).resolve().parents[1] / "collector"
@@ -259,7 +244,7 @@ class AppleMessagesContractTests(unittest.TestCase):
             self.assertIsNotNone(batch)
             apple_formats.validate_batch(path)
             records = list(apple_formats.read_records(path))
-            # This fixture has no address book.
+            # New batches omit contact rows, but the format still accepts them.
             self.assertEqual(
                 {row["type"] for row in records},
                 {kind for kind in apple_formats.FIELDS if kind != "contact"},
