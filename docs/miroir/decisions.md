@@ -1894,14 +1894,14 @@ sends its metadata again, without replaying message text. The file walk uses
 both inode change time and metadata acknowledgement time so a file already on
 disk is not skipped when its metadata becomes eligible later.
 
-Contact names are separately opt-in. Where matching address book cards
-disagree, the collector reports ambiguity and sends no name for that handle.
+Contact names were separately opt-in. Where matching address book cards
+disagreed, the collector reported ambiguity and sent no name for that handle.
 
 *Revised 2026-11-28:* the packages no longer read these names. They come from
 the Nextcloud address books, loaded raw by the `nextcloud_contacts` connector,
 and the same ambiguity rule is applied in dbt
 ([Contact names come from Nextcloud](../decisions/2026-11-28-nextcloud-contacts.md)).
-The collector's option and the raw `contacts` table stay.
+The collector's `names` option has since been removed; the raw `contacts` table stays.
 
 ### 038 amendment — The Apple date rule is in dbt
 
