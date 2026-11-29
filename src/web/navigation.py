@@ -9,4 +9,8 @@ viewer alone: its pages carry the same header without importing the admin part
 from src.web.shell import Link
 
 # Before every other part's.
-LINKS = (Link("/", "Connections"), Link("/config", "Configuration"))
+LINKS = (
+    Link("/", "Connections"),
+    Link("/config", "Configuration"),
+    Link("/credentials", "Credentials"),
+)

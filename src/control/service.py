@@ -42,6 +42,17 @@ NEVER_STARTED_AFTER = timedelta(hours=1)
 log = logging.getLogger(__name__)
 
 
+def credential_expiry(days: int | None) -> datetime | None:
+    if days is None:
+        return None
+    if days < 1:
+        raise OperationError("Credential expiry must be a positive number of days")
+    try:
+        return datetime.now(timezone.utc) + timedelta(days=days)
+    except OverflowError:
+        raise OperationError("Credential expiry is too far in the future") from None
+
+
 class Executor(Protocol):
     def submit(self, operation_id: str) -> None: ...
 

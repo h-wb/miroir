@@ -21,10 +21,10 @@ import {
 async function fragmentPage(url, id, what) {
   const response = await fetch(url, {
     credentials: "same-origin",
-    headers: { "HX-Request": "true" },
+    headers: { "HX-Request": "true", "HX-Current-URL": location.href },
   });
   if (response.status === 401) {
-    location.assign("/login");
+    location.assign(response.headers.get("HX-Redirect") || "/login");
     throw new Error("You are logged out.");
   }
   if (!response.ok) throw new Error(`The ${what} could not be loaded (${response.status}).`);

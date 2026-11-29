@@ -50,6 +50,7 @@ CONFIG = {
 HEADER = [
     ("/", "Connections"),
     ("/config", "Configuration"),
+    ("/credentials", "Credentials"),
     ("/timeline", "Timeline"),
     ("/timeline/conversations", "Conversations"),
 ]
@@ -236,8 +237,8 @@ class SplitTests(unittest.TestCase):
         # Without a timeline analysis neither links the viewer.
         plain = {**CONFIG, "analyses": []}
         self.config.write_text(json.dumps(plain))
-        self.assertEqual(header(self.admin.get("/").text), HEADER[:2])
-        self.assertEqual(header(self.view.get("/timeline").text), HEADER[:2])
+        self.assertEqual(header(self.admin.get("/").text), HEADER[:3])
+        self.assertEqual(header(self.view.get("/timeline").text), HEADER[:3])
 
     def test_view_answers_the_viewer_and_refuses_the_admin_routes(self):
         self.login(self.view)
@@ -253,6 +254,7 @@ class SplitTests(unittest.TestCase):
         for method, url in (
             ("GET", "/"),
             ("GET", "/config"),
+            ("GET", "/credentials"),
             ("GET", "/connections/screen"),
             ("GET", "/api/overview"),
             ("GET", "/api/connections/screen"),
@@ -320,8 +322,8 @@ class SplitTimelineTests(TimelineApiFixture):
         self.assertEqual(day.status_code, 200)
         self.assertIn("7 screen frames, 6 browser visits.", day.text)
         self.assertIn('src="/static/viewer/timeline.js"', day.text)
-        self.assertEqual(header(day.text), HEADER[:3])
-        self.assertEqual(header(serve.get("/").text), HEADER[:3])
+        self.assertEqual(header(day.text), HEADER[:4])
+        self.assertEqual(header(serve.get("/").text), HEADER[:4])
         self.assertEqual(view.get(media).status_code, 200)
         withheld = view.get(f"/media/screen/screenshots/{path(3700)}?size=360")
         self.assertEqual(withheld.status_code, 404)

@@ -27,6 +27,7 @@ import {
   xForTime,
 } from "./timeline-core.js";
 import { messageLine, threadUrl } from "./conversations-core.js";
+import { timelineFetch } from "./auth-fetch.js";
 
 const REST_MS = 250; // after this long without moving, the scrubber rests
 const NEAR_SECONDS = 15 * 60;
@@ -70,7 +71,7 @@ function chip(app) {
 }
 
 async function getJson(url, signal) {
-  const response = await fetch(url, { signal, credentials: "same-origin" });
+  const response = await timelineFetch(url, { signal });
   if (response.status === 401) throw new Error("You are logged out. Reload to log in.");
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || `The server answered ${response.status}.`);

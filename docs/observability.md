@@ -49,9 +49,11 @@ predates reports simply sends none; a Miroir that predates them answers 401
 
 `GET /metrics` answers in the Prometheus text format. It is off unless the
 server has `MIROIR_METRICS_TOKEN` set (404 otherwise); then a scrape must send
-`Authorization: Bearer <that token>`. The admin token and the browser session
-are refused (401), so a scraper never holds an admin credential, and the server
-refuses to start when the two variables hold the same value.
+`Authorization: Bearer <that token>`, or the secret of a credential with
+`metrics:read` ([Credentials and permissions](decisions/2026-11-29-credentials.md)).
+The admin token and the browser session are refused, so a scraper never holds
+an admin credential, and the server refuses to start when the two variables
+hold the same value.
 
 ```yaml
 scrape_configs:

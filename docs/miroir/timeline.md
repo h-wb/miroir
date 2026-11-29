@@ -80,8 +80,9 @@ It needs:
 - the reader database, `MIROIR_TIMELINE_DATABASE_URL` or
   `MIROIR_TIMELINE_DATABASE__*` as [above](#turning-it-on); without it `view`
   stops (2);
-- `MIROIR_API_TOKEN`, the same as `serve`'s, so the `miroir_session` cookie and
-  the bearer token open both;
+- `MIROIR_API_TOKEN`, the same as `serve`'s: the admin token as a bearer, and
+  the key that verifies the access tokens `serve` signs, so a login on `serve`
+  opens `view` too ([logins](api.md#logins));
 - with a `media` section, `MIROIR_MEDIA_ACCESS_KEY_ID` and
   `MIROIR_MEDIA_SECRET_ACCESS_KEY`: the same names, a read-only key in the
   cluster.
@@ -89,9 +90,11 @@ It needs:
 It never opens the metadata store and needs neither `MIROIR_SECRET_KEY`,
 Prefect nor the warehouse's writer. It answers `/timeline`, `/api/timeline`,
 `/media` (the view route), `/static/viewer`, and `/login`, `/logout`,
-`/healthz` and the shell's `/static` files; every admin path is 404. A login on
-it lands on `/timeline` when it is reached directly; behind the gateway `/login`
-is `serve`'s and lands on `/`. The gateway sends it `/timeline`, `/api/timeline`,
+`/auth/refresh`, `/healthz` and the shell's `/static` files; every admin path
+is 404. Reached directly, its `/login` takes the admin token only and sets a
+`miroir_access` valid twelve hours, never renewed (it can record no session),
+and lands on `/timeline`; its `/auth/refresh` sends to `/login`. Behind the
+gateway `/login` and `/auth/refresh` are `serve`'s, and a login lands on `/`. The gateway sends it `/timeline`, `/api/timeline`,
 `/media` and `/static/viewer`, and everything else to `serve`
 ([architecture](../architecture.md#processes)). `serve --without-viewer` never
 reads `MIROIR_TIMELINE_DATABASE*`, and its header still links the timeline, from
@@ -108,8 +111,9 @@ read as version 1.0. Others are named in a `warning` field of the health
 check and of every answer. Every answer carries `analysis` and `timezone`. Dates
 are local days in that time zone, `YYYY-MM-DD`; a day runs from its local
 midnight to the next (where clocks go back at midnight, from the later of the
-two). Times are ISO 8601 with their offset. Each route needs the login (cookie
-or administrator bearer), reads through the read-only session, and bounds what
+two). Times are ISO 8601 with their offset. Each route needs `timeline:read`
+(the `miroir_access` cookie, an access token or the admin token as a bearer;
+[logins](api.md#logins)), reads through the read-only session, and bounds what
 it returns. An unknown or repeated parameter is refused.
 
 | Route | Parameters | Answer |

@@ -145,10 +145,16 @@ Both headers carry the same links: the admin pages' are data in
 `src/web/navigation.py`, which `view` mounts without the admin part; the
 viewer's are declared in `src/viewer/navigation.py`, which needs no reader:
 `view` asks it over its settings, `serve --without-viewer` over the
-configuration alone. Both answer `/login` and `/logout`; the session cookie is
-an HMAC of the same token, so a login on one is a login on both. `serve`'s login
-lands on `/`, `view`'s on `/timeline` when it is reached directly. Behind the
-gateway `/login` is `serve`'s, so a login lands on `/`.
+configuration alone. Both answer `/login` and `/logout`. Credentials and
+sessions are in the metadata store, so only `serve` checks them; it signs
+ten-minute access tokens with a key derived from `MIROIR_API_TOKEN`, which `view`
+verifies without the store, so a login on one is a login on both
+([Credentials and permissions](decisions/2026-11-29-credentials.md)). The
+shell owns the tokens, cookies and permission checks (`src/web/shell/auth.py`);
+the control plane hands `serve`'s shell the credential store, and `view`'s shell
+gets none. `serve`'s login lands on `/`, `view`'s on `/timeline` when it is
+reached directly. Behind the gateway `/login` and `/auth/refresh` are `serve`'s,
+so a login lands on `/`.
 
 The paths each process answers, for the gateway's routes. A prefix is itself
 and every path below it (`/timeline` and `/timeline/2026-11-20`, not

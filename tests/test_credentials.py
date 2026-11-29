@@ -388,3 +388,103 @@ class CredentialTests(ReportFixture):
             .status_code,
             204,
         )
+
+
+class CredentialPageAndCliTests(ReportFixture):
+    def setUp(self):
+        super().setUp()
+        self.client = TestClient(
+            admin_app(self.service, ADMIN, metrics_token=METRICS),
+            follow_redirects=False,
+            base_url="https://miroir.example",
+        )
+        self.assertEqual(
+            self.client.post("/login", data={"token": ADMIN}).status_code, 303
+        )
+
+    def test_the_page_makes_shows_once_and_revokes(self):
+        page = self.client.get("/credentials")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Browser session", page.text)
+        self.assertEqual(page.headers["Cache-Control"], "no-store")
+        made = self.client.post(
+            "/credentials",
+            data={"name": "Phone", "permissions": ["timeline:read"]},
+        )
+        self.assertEqual(made.status_code, 200)
+        phone = next(c for c in self.service.list_credentials() if c["name"] == "Phone")
+        secret = made.text.split('aria-label="Credential secret" type="text" value="')[
+            1
+        ].split('"')[0]
+        self.assertEqual(
+            self.service.check_credential(secret, ("token",)),
+            (phone["id"], ("timeline:read",)),
+        )
+        self.assertNotIn(secret, self.client.get("/credentials").text)
+        refused = self.client.post(
+            "/credentials", data={"name": "Phone", "expires_days": "soon"}
+        )
+        self.assertEqual(refused.status_code, 400)
+        revoked = self.client.post(f"/credentials/{phone['id']}/revoke")
+        self.assertEqual(revoked.headers["Location"], "/credentials")
+        self.assertIsNone(self.service.check_credential(secret, ("token",)))
+
+    def test_revoking_the_own_session_logs_out(self):
+        session = next(
+            c for c in self.service.list_credentials() if c["kind"] == "session"
+        )
+        revoked = self.client.post(f"/credentials/{session['id']}/revoke")
+        self.assertEqual(revoked.headers["Location"], "/login")
+        self.assertEqual(self.client.get("/credentials").status_code, 303)
+
+    def test_a_timeline_reader_cannot_open_the_page(self):
+        made = self.service.create_credential("Phone", ["timeline:read"])
+        reader = TestClient(
+            admin_app(self.service, ADMIN), base_url="https://miroir.example"
+        )
+        self.assertEqual(
+            reader.get("/credentials", headers=bearer(made["secret"])).status_code,
+            403,
+        )
+
+    def test_the_cli_lists_creates_and_revokes(self):
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+
+        from src.cli.main import main
+
+        def run(*argv):
+            out, err = StringIO(), StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = main(
+                    [
+                        "--config",
+                        str(self.config),
+                        "credentials",
+                        "--metadata",
+                        str(self.store.engine.url),
+                        *argv,
+                    ]
+                )
+            return code, out.getvalue(), err.getvalue()
+
+        code, out, _ = run(
+            "create", "--name", "Scraper", "--permission", "metrics:read"
+        )
+        self.assertEqual(code, 0)
+        made = json.loads(out)
+        self.assertEqual(made["permissions"], ["metrics:read"])
+        code, out, _ = run("list")
+        self.assertEqual(code, 0)
+        self.assertIn(made["id"], out)
+        self.assertNotIn(made["secret"], out)
+        code, _, err = run("create", "--name", "Bad", "--permission", "deliver:screen")
+        self.assertEqual(code, 1)
+        self.assertIn("connection's page", err)
+        code, _, err = run(
+            "create", "--name", "Bad", "--permission", "admin", "--expires-days", "0"
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(run("revoke", made["id"])[0], 0)
+        self.assertIsNone(self.service.check_credential(made["secret"], ("token",)))
+        self.assertEqual(run("revoke", "0123456789abcdef")[0], 1)

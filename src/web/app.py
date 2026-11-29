@@ -12,9 +12,9 @@ import os
 import re
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, FastAPI, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -29,7 +29,7 @@ from src.control.reports import (
     parse_report,
 )
 from src.control.secrets import SecretKeyError, SecretResolutionError
-from src.control.service import MiroirService
+from src.control.service import MiroirService, credential_expiry
 from src.integrations.validation import InvalidArtifact
 from src.kernel.errors import OperationError
 from src.kernel.models import StrictModel
@@ -233,6 +233,46 @@ def mount_admin(
 
     admin = APIRouter(dependencies=[requires("admin")])
     delivery = APIRouter(dependencies=[requires_delivery(service.accepts_delivery)])
+
+    def credentials_page(request: Request, secret: str | None = None) -> HTMLResponse:
+        now = datetime.now(timezone.utc)
+        records = service.list_credentials()
+        for record in records:
+            expiry = record["expires_at"]
+            record["active"] = not record["revoked_at"] and (
+                expiry is None or datetime.fromisoformat(expiry) > now
+            )
+        response = page(request, "credentials.html", credentials=records, secret=secret)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @admin.get("/credentials", response_class=HTMLResponse)
+    def show_credentials(request: Request) -> HTMLResponse:
+        return credentials_page(request)
+
+    @admin.post("/credentials", response_class=HTMLResponse)
+    def create_page_credential(
+        request: Request,
+        name: str = Form(),
+        permissions: Annotated[list[str] | None, Form()] = None,
+        expires_days: str = Form(""),
+    ) -> HTMLResponse:
+        try:
+            days = int(expires_days) if expires_days.strip() else None
+        except ValueError:
+            raise OperationError(
+                "Credential expiry must be a whole number of days"
+            ) from None
+        created = service.create_credential(
+            name, permissions or [], credential_expiry(days)
+        )
+        return credentials_page(request, secret=created["secret"])
+
+    @admin.post("/credentials/{id}/revoke")
+    def revoke_page_credential(request: Request, id: str) -> Response:
+        service.revoke_credential(id)
+        target = "/login" if request.state.principal.id == id else "/credentials"
+        return RedirectResponse(target, status_code=303)
 
     @admin.get("/api/credentials")
     def list_credentials() -> list[dict]:
