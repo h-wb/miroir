@@ -61,4 +61,4 @@ select
     r.minutes as reply_minutes
 from rows o
 left join replies r using (guid)
-left join {{ ref('stg_apple_messages__contacts') }} n on n.address = o.sender_handle
+left join {{ ref('int_messages__contact_names') }} n on n.handle = o.sender_handle

@@ -97,6 +97,12 @@ advancing the saved cursor.
 
 ### Contact names
 
+The packages no longer read these names: they come from the Nextcloud address
+books ([Nextcloud contacts](nextcloud-contacts.md),
+[Contact names come from Nextcloud](../decisions/2026-11-28-nextcloud-contacts.md)).
+The option and the `contacts` table stay; an installation that names people
+from Nextcloud turns `names` off.
+
 When `names` is enabled, the collector reads the Mac's AddressBook-v22 databases
 under `<home>/Library/Application Support/AddressBook`, including account
 databases in `Sources`. Only handles in Messages are sent, not the whole address
@@ -275,7 +281,7 @@ The join tables are read for their two row numbers only; `chat_message_join`'s
 | `chat_messages` | `chat_guid`, `message_guid` | Messages in chats |
 | `message_attachments` | `message_guid`, `attachment_guid` | Attachments on messages |
 | `chat_handles` | `chat_guid`, `handle`, `handle_service` | Chat participants |
-| `contacts` | `handle` | Matched address book names: `first_name`, `last_name`, `nickname`, `organization` |
+| `contacts` | `handle` | Matched address book names: `first_name`, `last_name`, `nickname`, `organization`. No model reads it |
 
 The raw dates are the database's own integers: seconds since 2001-01-01, or
 nanoseconds when 10^12 or more either side of 0 (an attachment's
@@ -309,8 +315,9 @@ It reads only rows of loads `_dlt_loads` lists as complete and builds
 `conversations`, `messages` (with text, reactions and attachments) and `people`.
 What it relies on here:
 
-- `chats`, `chat_handles` and `contacts` are read whole at each build: they are
-  snapshots that the collector sends again when they change.
+- `chats` and `chat_handles` are read whole at each build: they are snapshots
+  that the collector sends again when they change. `contacts` is not read:
+  names come from the `contacts` input, a Nextcloud connection.
 - The `handles` table is not read: a sender's address is on its message and a
   chat's people are in `chat_handles`.
 - A message's attachments have no order in what is sent; the timeline orders them

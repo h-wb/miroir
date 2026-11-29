@@ -6,40 +6,28 @@
     indexes=[{'columns': ['handle'], 'unique': True}],
     post_hook="{{ timeline_exact_acl(true) }}",
 ) }}
--- One row per person other than me who appears in Messages: listed in a chat,
--- sender of a message, or named in the address book. handle is the person
--- (messages_address), the key messages.sender_handle, conversations.participants
--- and a reaction's sender use. name is the address book's (decision 038's
--- matching; messages_contact_name), null without one; written is the handle as
--- Messages writes it (the first in order where it is written several ways);
--- display_name is the name, else the handle as written. A message's sender is
--- shown as the name, else as that message writes the handle
--- (messages.sender_written), as decision 041 does.
+-- One row per person other than me who appears in Messages: listed in a chat
+-- or sender of a message. handle is the person (messages_address), the key
+-- messages.sender_handle, conversations.participants and a reaction's sender
+-- use. name is the address book's, from the Nextcloud input
+-- (int_messages__contact_names: its matching and its ambiguity rule),
+-- null without one; an address book entry nobody in Messages has is not a
+-- person here. written is the handle as Messages writes it (the first in order
+-- where it is written several ways); display_name is the name, else the handle
+-- as written. A message's sender is shown as the name, else as that message
+-- writes the handle (messages.sender_written), as decision 041 does.
 --
 -- Names are resolved here and nowhere else: a contact renamed later shows on
 -- every old message at the next build, and no message row is rewritten. Rebuilt
--- every build: the contacts and chat handles are small snapshots read whole
+-- every build: the address book and chat handles are small snapshots read whole
 -- (completed loads only), and senders are walked along an index of messages, one
 -- probe per distinct sender.
 with completed as not materialized (
     {{ timeline_completed('apple_messages') }}
 ),
-contacts as (
-    select k.* from (
-        {{ optional_input('apple_messages', 'contacts', {
-            'handle': 'text', 'first_name': 'text', 'last_name': 'text',
-            'nickname': 'text', 'organization': 'text', '_dlt_load_id': 'text'
-        }, ['handle']) }}
-    ) k
-    where {{ timeline_completed_row('k') }}
-),
 names as (
-    select {{ messages_address('handle') }} as handle, min(handle) as written, min(name) as name
-    from (
-        select handle, {{ messages_contact_name('first_name', 'last_name', 'nickname', 'organization') }} as name
-        from contacts
-    ) n
-    group by 1
+    select handle, display_name as name
+    from {{ ref('int_messages__contact_names') }}
 ),
 listed as (
     select {{ messages_address('h.handle') }} as handle, h.handle as written
@@ -73,9 +61,9 @@ seen as (
     group by 1
 )
 select
-    coalesce(s.handle, n.handle) as handle,
+    s.handle,
     n.name,
-    coalesce(s.written, n.written) as written,
-    coalesce(n.name, s.written, n.written) as display_name
+    s.written,
+    coalesce(n.name, s.written) as display_name
 from seen s
-full join names n on n.handle = s.handle
+left join names n on n.handle = s.handle

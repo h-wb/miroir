@@ -27,6 +27,7 @@ dependencies = [
     "boto3>=1.44.7",
     "pillow>=12",
     "pillow-heif>=1",
+    "vobject>=0.9.9",
 ]
 
 [project.scripts]
@@ -66,5 +67,5 @@ warn_unused_configs = true
 disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["boto3.*", "botocore.*"]
+module = ["boto3.*", "botocore.*", "vobject.*"]
 ignore_missing_imports = true

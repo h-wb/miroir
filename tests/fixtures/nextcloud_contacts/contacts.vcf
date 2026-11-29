@@ -1,0 +1,19 @@
+BEGIN:VCARD
+VERSION:3.0
+FN Missing its colon
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:2b6a4c1e-0001-4000-8000-000000000001
+FN:Sam Sample-Exam
+ ple
+N:Sample\;Exam;Sam;;;
+NICKNAME:Sammy\, the second
+ORG:Example & Co\, Ltd.;Research
+item1.EMAIL;TYPE=INTERNET,HOME:Sam@Example.com
+EMAIL;type=work;TYPE="pref":sam.work@example.com
+TEL;TYPE="cell,voice":+1 555 555 0101
+TEL;TYPE=WORK;TYPE=VOICE:(555) 555-0102
+NOTE:First line\nSecond line with \\ a backslash
+REV:2026-01-02T03:04:05Z
+END:VCARD

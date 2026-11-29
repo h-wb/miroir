@@ -117,3 +117,31 @@ def bikeshare(settings: Any, credentials: dict[str, str]) -> str:
             f"Bike Share unreachable ({type(error).__name__}); check certificate settings if needed"
         ) from None
     return "Bike Share account access verified"
+
+
+def nextcloud_contacts(settings: Any, credentials: dict[str, str]) -> str:
+    """Sign in once: a PROPFIND on the user's address book home."""
+    import requests
+
+    from src.integrations.nextcloud_contacts import carddav
+
+    try:
+        books = carddav.list_books(
+            requests.Session(),
+            settings.url,
+            settings.username,
+            credentials["app_password"],
+            timeout=20,
+        )
+    except IntegrationError as error:
+        raise CheckFailed(str(error), rejected=error.rejected) from None
+    except requests.HTTPError as error:
+        status = getattr(error.response, "status_code", "error")
+        raise CheckFailed(f"Nextcloud answered HTTP {status}") from None
+    except requests.RequestException as error:
+        raise CheckFailed(f"Nextcloud unreachable ({type(error).__name__})") from None
+    count = len(books)
+    return (
+        f"App password accepted for {settings.username}: "
+        f"{count} address book{'' if count == 1 else 's'}"
+    )

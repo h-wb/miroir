@@ -23,7 +23,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from tests.test_messages_models import ALEX, DIRECT, FIXTURE, chat, message
+from tests.test_messages_models import ALEX, CARDS, DIRECT, FIXTURE, chat, message
 from tests.test_timeline_messages import (
     TimelineMessagesFixture,
     configuration,
@@ -86,7 +86,14 @@ def names_of(found: dict[str, Any], table: str) -> list[str]:
 class TimelineIdentityTests(TimelineMessagesFixture):
     def deliveries(self):
         others = (("screen", "screenmemory"), ("browser", "browser_history"))
-        inputs = {"screen": "screen", "browser": "browser", "messages": "m"}
+        # Names come from the address book now (2026-11-28); the recorded names
+        # were the collector's, and the same cards give the same ones.
+        inputs = {
+            "screen": "screen",
+            "browser": "browser",
+            "messages": "m",
+            "contacts": "c",
+        }
         miroir = configuration(
             [timeline("t", inputs, reader_role=READER)],
             others=others,
@@ -120,6 +127,7 @@ class TimelineIdentityTests(TimelineMessagesFixture):
             "firefox_places_batch",
         )
         self.deliver(miroir, FIXTURE)
+        self.sync_contacts(miroir, CARDS)
         # Records after their rows, a failure and another connection's.
         self.screen_record(miroir, 400, status="failed")
         self.screen_record(miroir, 10, connection_id="laptop")

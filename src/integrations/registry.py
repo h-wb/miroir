@@ -8,6 +8,7 @@ from src.integrations.bikeshare import DEFINITION as BIKESHARE
 from src.integrations.browser_history import DEFINITION as BROWSER_HISTORY
 from src.integrations.github import DEFINITION as GITHUB
 from src.integrations.listenbrainz import DEFINITION as LISTENBRAINZ
+from src.integrations.nextcloud_contacts import DEFINITION as NEXTCLOUD_CONTACTS
 from src.integrations.screenmemory import DEFINITION as SCREENMEMORY
 
 INTEGRATIONS = MappingProxyType(
@@ -21,6 +22,7 @@ INTEGRATIONS = MappingProxyType(
             BROWSER_HISTORY,
             SCREENMEMORY,
             APPLE_MESSAGES,
+            NEXTCLOUD_CONTACTS,
         )
     }
 )

@@ -66,6 +66,17 @@ Native dlt parent resources can likewise run for a selected child without loadin
 their own tables. Avoid destructive writes unless the connector explicitly needs
 and documents them; merge resources usually retain previously observed history.
 
+A `replace` resource is a snapshot, and dlt's default on Postgres
+(`truncate-and-insert`) empties its tables before the new rows are written: a
+build in between reads none. A connector whose snapshot is read while it syncs
+sets `replace_strategy="insert-from-staging"` on its definition. The runner then
+loads it with that strategy (`destination_for` in `src/control/sources.py`):
+the rows go to a staging dataset and replace the table and its child tables in
+one transaction, so readers see the old snapshot or the new one. Nextcloud
+contacts is the example; read such tables as they are, not only rows of loads
+`_dlt_loads` lists as complete, which would hide the new snapshot until dlt
+writes that row.
+
 ## Incremental state
 
 Prefer `dlt.sources.incremental` on a record field, with `lag` to re-read a recent

@@ -62,7 +62,7 @@ amendment under it. Older entries say "workspace" (renamed Miroir by 014) and
 | [037](#037--the-agent-is-renamed-the-collector) | The agent is renamed the collector | Accepted |
 | [038](#038--apple-messages-through-the-collector-keyed-so-nothing-arrives-twice) | Apple Messages through the collector, keyed so nothing arrives twice | Accepted |
 | [039](#039--the-collector-reports-every-run-and-miroir-is-where-a-sources-health-is-seen) | The collector reports every run, and Miroir is where a source's health is seen | Accepted |
-| | [038 follow-up — Apple Messages attachment uploads and contact names](#038-follow-up--apple-messages-attachment-uploads-and-contact-names) | Accepted |
+| | [038 follow-up — Apple Messages attachment uploads and contact names](#038-follow-up--apple-messages-attachment-uploads-and-contact-names) | Accepted; where the packages read names revised by [Contact names come from Nextcloud](../decisions/2026-11-28-nextcloud-contacts.md) |
 | | [038 amendment — The Apple date rule is in dbt](#038-amendment--the-apple-date-rule-is-in-dbt) | Accepted |
 | [040](#040--a-timeline-inside-miroir-and-its-groundwork) | A timeline inside Miroir, and its groundwork | Accepted |
 | | [040 amendment — Thumbnails and stored media (phase 1b)](#040-amendment--thumbnails-and-stored-media-phase-1b) | Accepted |
@@ -1896,6 +1896,12 @@ disk is not skipped when its metadata becomes eligible later.
 
 Contact names are separately opt-in. Where matching address book cards
 disagree, the collector reports ambiguity and sends no name for that handle.
+
+*Revised 2026-11-28:* the packages no longer read these names. They come from
+the Nextcloud address books, loaded raw by the `nextcloud_contacts` connector,
+and the same ambiguity rule is applied in dbt
+([Contact names come from Nextcloud](../decisions/2026-11-28-nextcloud-contacts.md)).
+The collector's option and the raw `contacts` table stay.
 
 ### 038 amendment — The Apple date rule is in dbt
 

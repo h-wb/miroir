@@ -185,7 +185,7 @@ A message: `{guid, sent_at, day, from_me, sender: {handle, display_name} | null,
 service, text, text_truncated, text_unreadable, edited, edited_at, unsent, audio,
 reply_to, attachments: [{guid, kind, mime_type, bytes, transfer_name, media}],
 reactions: [{kind, from_me, sender, part, at}]}`. `sender` is null for mine; its
-`display_name` the address book's name, else the handle as the message writes it.
+`display_name` the address book's name (the Nextcloud `contacts` input), else the handle as the message writes it.
 `text` is whole up to 100,000 characters (`text_truncated` beyond), as the
 collector delivered it. A reaction's `sender` is the person's name, or their handle when the timeline has no one by that handle (someone no longer in the chat), null for mine. An
 attachment's `media` is `{connection, kind: "attachments", key, state, status}`

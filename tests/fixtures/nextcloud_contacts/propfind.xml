@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:s="http://sabredav.org/ns" xmlns:card="urn:ietf:params:xml:ns:carddav" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+ <d:response>
+  <d:href>/remote.php/dav/addressbooks/users/example_user/</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:resourcetype>
+     <d:collection/>
+    </d:resourcetype>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/addressbooks/users/example_user/contacts/</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:resourcetype>
+     <d:collection/>
+     <card:addressbook/>
+    </d:resourcetype>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/addressbooks/users/example_user/work%20book/</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:resourcetype>
+     <d:collection/>
+     <card:addressbook/>
+    </d:resourcetype>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/addressbooks/users/example_user/not-a-book/</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:resourcetype>
+     <d:collection/>
+    </d:resourcetype>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+  <d:propstat>
+   <d:prop>
+    <d:resourcetype/>
+   </d:prop>
+   <d:status>HTTP/1.1 404 Not Found</d:status>
+  </d:propstat>
+ </d:response>
+</d:multistatus>
