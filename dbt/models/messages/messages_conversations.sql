@@ -98,5 +98,5 @@ left join titles t using (conversation_key)
 left join people p using (conversation_key)
 left join counts c using (conversation_key)
 left join services v using (conversation_key)
-left join {{ ref('stg_apple_messages__contacts') }} n
-    on not s.is_group and n.address = s.conversation_key
+left join {{ ref('int_messages__contact_names') }} n
+    on not s.is_group and n.handle = s.conversation_key

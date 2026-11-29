@@ -160,7 +160,7 @@ def visit(visit_id, place_id, offset, visit_type):
 
 
 class TimelinePackageTests(unittest.TestCase):
-    def test_package_reads_optional_screen_browser_and_messages_every_five_minutes(
+    def test_package_reads_its_optional_inputs_every_five_minutes(
         self,
     ):
         package = PACKAGES["timeline"]
@@ -171,6 +171,7 @@ class TimelinePackageTests(unittest.TestCase):
                 "screen": (("screenmemory",), False),
                 "browser": (("browser_history",), False),
                 "messages": (("apple_messages",), False),
+                "contacts": (("nextcloud_contacts",), False),
             },
         )
         self.assertEqual(
@@ -208,7 +209,8 @@ class TimelinePackageTests(unittest.TestCase):
         variables = analysis_plan(miroir.analyses[0]).variables
         self.assertEqual(variables["miroir_connections"], {"browser": "browser"})
         self.assertEqual(
-            variables["miroir_unlinked_sources"], ["screenmemory", "apple_messages"]
+            variables["miroir_unlinked_sources"],
+            ["screenmemory", "apple_messages", "nextcloud_contacts"],
         )
         music = analysis_plan(parse_miroir(json.dumps(example())).analyses[0])
         self.assertNotIn("miroir_connections", music.variables)

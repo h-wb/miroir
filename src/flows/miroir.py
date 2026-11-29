@@ -15,6 +15,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from dlt.destinations import postgres
 from prefect import flow
 from prefect.runtime import deployment, flow_run
 
@@ -24,6 +25,10 @@ from src.control.runner import run_connection
 from src.control.secrets import SecretBox, SecretStore, make_resolver
 from src.flows.transform import build_connection_models
 from src.media.s3 import from_environment
+
+
+def postgres_destination() -> postgres:
+    return postgres(replace_strategy="insert-from-staging")
 
 
 def schedule_build(
@@ -85,7 +90,7 @@ def sync_connection(
         miroir,
         connection_id,
         store=store,
-        destination="postgres",
+        destination=postgres_destination(),
         # Built-in secrets need MIROIR_SECRET_KEY on the worker (decision 011).
         resolve_credentials=make_resolver(
             SecretStore(store, SecretBox.from_environment())

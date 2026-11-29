@@ -160,6 +160,11 @@ class Package:
         }
 
 
+# Contact names for the people of Apple Messages, from the address books
+# (docs/decisions/2026-11-28-nextcloud-contacts.md). Unlinked, nobody is named.
+CONTACTS = InputSpec("Contacts", ("nextcloud_contacts",), "nextcloud_contacts", False)
+
+
 def _single(role: str, title: str, integration: str) -> Mapping[str, InputSpec]:
     return {role: InputSpec(title, (integration,), integration)}
 
@@ -244,7 +249,12 @@ PACKAGES: Mapping[str, Package] = {
                 "attachments",
                 "daily",
             ),
-            _single("messages", "Apple Messages", "apple_messages"),
+            {
+                "messages": InputSpec(
+                    "Apple Messages", ("apple_messages",), "apple_messages"
+                ),
+                "contacts": CONTACTS,
+            },
             # The collector delivers about every minute; each build is a full one.
             min_build_interval=timedelta(minutes=10),
         ),
@@ -301,6 +311,7 @@ PACKAGES: Mapping[str, Package] = {
                 "messages": InputSpec(
                     "Apple Messages", ("apple_messages",), "apple_messages", False
                 ),
+                "contacts": CONTACTS,
             },
             TimelineParameters,
             bind=_timeline_variables,

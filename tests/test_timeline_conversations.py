@@ -33,6 +33,8 @@ from src.viewer.reader import (
     TimelineTimeout,
     TimelineUnavailable,
 )
+from tests.carddav import connection as nextcloud
+from tests.carddav import vcard
 from tests.fakes import FakeObjectStore
 from tests.test_messages_models import (
     ALEX,
@@ -47,7 +49,6 @@ from tests.test_messages_models import (
     at,
     attachment,
     chat,
-    contact,
     message,
     reaction,
     undated,
@@ -64,9 +65,22 @@ NOBODY_CHAT = "SMS;-;" + NOBODY
 LONG = "long " + "y" * (MAX_TEXT + 100)
 
 
+# Where the conversations' names come from.
+ADDRESS_BOOK = {
+    "contacts": [
+        vcard("alex", "N:Example;Alex;;;", "TEL:" + ALEX),
+        vcard("robin", "N:Sample;Robin;;;", "TEL:" + ROBIN),
+        vcard("kai", "NICKNAME:Kai", "TEL:" + KAI),
+    ]
+}
+
+
 def raw_configuration(inputs=None):
-    inputs = inputs or {"messages": "m"}
-    connections = [{"id": "m", "integration": "apple_messages", "settings": {}}]
+    inputs = inputs or {"messages": "m", "contacts": "c"}
+    connections = [
+        {"id": "m", "integration": "apple_messages", "settings": {}},
+        nextcloud("c"),
+    ]
     if "browser" in inputs:
         connections.append(
             {"id": "b", "integration": "browser_history", "settings": {}}
@@ -122,9 +136,6 @@ def history():
         *chat(SAM_CHAT, SAM, SAM),
         *chat(NOBODY_CHAT, NOBODY, NOBODY),
         *chat("iMessage;-;" + LEE, LEE, LEE),  # no message: not listed
-        contact(ALEX, first_name="Alex", last_name="Example"),
-        contact(ROBIN, first_name="Robin", last_name="Sample"),
-        contact(KAI, nickname="Kai"),
         *alex_messages(),
         *undated(message("az", 0, DIRECT[0], handle=ALEX, text="no date"), None),
         # n=1 (a08): a thumbnail made; n=2 (a16): none could be made; n=3 (a03):
@@ -158,6 +169,7 @@ class ConversationsFixture(TimelineMessagesFixture):
         self.schema_name = self.schema(self.miroir, "timeline")
         if not type(self).built:
             self.deliver(self.miroir, history())
+            self.sync_contacts(self.miroir, ADDRESS_BOOK)
             self.media_record(self.miroir, "p1.jpeg")
             self.media_record(self.miroir, "p2.png", status="failed")
             self.build(analysis_plan(self.miroir.analyses[0]))

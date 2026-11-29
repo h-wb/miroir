@@ -1,0 +1,14 @@
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:2b6a4c1e-0002-4000-8000-000000000002
+FN:Robin Q. Sample
+N:Sample;Robin;Q.;Dr.;
+TEL;VALUE=uri;TYPE=cell:tel:+1-555-555-0103
+EMAIL;TYPE=work:robin@example.org
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:;Kai;;;
+TEL;TYPE=CELL:5555550104
+ORG:Example Studio
+END:VCARD

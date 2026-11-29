@@ -41,16 +41,6 @@
     case when {{ is_group }} then {{ identifier }} else {{ messages_address(identifier) }} end
 {%- endmacro %}
 
-{# A contact's name: first and last name, else the nickname, else the
-   organization; null when it has none. #}
-{% macro messages_contact_name(first_name, last_name, nickname, organization) -%}
-    coalesce(
-        nullif(btrim(concat_ws(' ', btrim({{ first_name }}), btrim({{ last_name }}))), ''),
-        nullif(btrim({{ nickname }}), ''),
-        nullif(btrim({{ organization }}), '')
-    )
-{%- endmacro %}
-
 {# What a row of the messages table is:
    'message' (item_type 0, associated_message_type 0, 2 or 3, or null),
    'reaction' (2000-2007, and 1000: a sticker placed on a message), 'removal'

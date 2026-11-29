@@ -29,9 +29,9 @@ From `src/analyses/catalog.py`. Each selects `+path:models/<group>` in `dbt/`.
 | `github` | `github`: GitHub; parameter `author_emails` | `commits`, `pull_requests`, `issues`, `issue_comments`, `releases`, `contributions` |
 | `biking` | `biking`: Bike Share | `rides`, `stations`, `routes` |
 | `browser` | `browser`: browser history | `visits`, `domains_daily` |
-| `messages` | `messages`: Apple Messages; at most every 10 minutes | Below |
+| `messages` | `messages`: Apple Messages; `contacts`: Nextcloud contacts, optional; at most every 10 minutes | Below |
 | `crossovers` | `health`: Apple Health; `music` and `biking` optional | `daily`, `listens`, `rides`, `nights`, `correlations`, `years` |
-| `timeline` | `screen`: ScreenMemory, `browser`: browser history, both optional, one required; parameter `reader_role`; at most every 5 minutes | Below |
+| `timeline` | `screen`: ScreenMemory, `browser`: browser history, `messages`: Apple Messages, `contacts`: Nextcloud contacts, all optional, one required; parameter `reader_role`; at most every 5 minutes | Below |
 
 A new connection gets its integration's recommended analysis (all but
 ScreenMemory have one). An analysis reads its inputs' actual bindings and writes
@@ -70,18 +70,23 @@ assets in Metabase, and store their IDs on the analysis.
 
 Reads one Apple Messages connection (decision 041) and builds six tables in its
 `…_messages` schema, each a full build. The tables hold no message text, only
-lengths and flags. Names come from the connection's `contacts` when the collector
-sends them; without them a person is their number or address as written. The
+lengths and flags. Names come from the Nextcloud address books when a
+`nextcloud_contacts` connection is linked as the optional `contacts` input
+([Contact names come from Nextcloud](../decisions/2026-11-28-nextcloud-contacts.md));
+without it a person is their number or address as written. The collector's
+`contacts` table is not read. The
 rules below (who a person is, what a conversation, a message and a standing
 reaction are) are macros in `dbt/macros/messages.sql` that the timeline's message
 tables use too, so a conversation is the same in both; the timeline's are the
 tables with text.
 
-A person is a number or an address, compared the way the collector matches
-contacts: an address in lower case, a number by its digits with a leading 1
-dropped from eleven. So `Quinn@Example.com` and `quinn@example.com`, or
-`5555550113` and `+15555550113`, are one person; `handle` and `sender_handle`
-hold that form. Times are the raw Apple dates as UTC (`apple_time`: seconds or
+A person is a number or an address (`messages_address`): an address in lower
+case, a number by its digits with a leading 1 dropped from eleven. So
+`Quinn@Example.com` and `quinn@example.com`, or `5555550113` and
+`+15555550113`, are one person; `handle` and `sender_handle` hold that form.
+Each email and phone of an address book card is matched under the same rule; an
+address that cards name differently gets no name
+([Nextcloud contacts](../sources/nextcloud-contacts.md#names-in-the-packages)). Times are the raw Apple dates as UTC (`apple_time`: seconds or
 nanoseconds since 2001-01-01, 0 meaning none), not the connector's `*_at`
 columns ([Apple Messages](../sources/apple-messages.md#tables)). A time before
 2001-01-02 (Apple's epoch, a missing date) is no time: such a message has no
@@ -129,12 +134,14 @@ from first and last times and from reply times.
 
 Builds the tables the [timeline](timeline.md) reads (decision 040). Inputs
 `screen` (a ScreenMemory connection), `browser` (a browser history
-connection) and `messages` (an Apple Messages connection), all optional; link
+connection), `messages` (an Apple Messages connection) and `contacts` (a
+Nextcloud contacts connection, for the names of `people`), all optional; link
 at least one.
 
 ```json
 {"id": "timeline", "package": "timeline",
- "inputs": {"screen": "screen", "browser": "browser", "messages": "messages"},
+ "inputs": {"screen": "screen", "browser": "browser", "messages": "messages",
+            "contacts": "contacts"},
  "timezone": "Europe/Paris",
  "parameters": {"reader_role": "miroir_timeline"}}
 ```
@@ -149,7 +156,7 @@ It writes these relations to `miroir_<analysis>_<identity>_timeline`:
 | `apps` | Bundle identifier to `name` and `colour`, for a list of common apps and every app seen; others are named from their identifier, with a palette colour |
 | `conversations` | One row per conversation (one person or one group, whatever Apple chats it has): `conversation_id` (opaque, below), `display_name`, `is_group`, `title` (a group's own), `participants` (`people.handle` values, never me), `participant_count`, `first_message_at`, `last_message_at` (both without undated messages), `message_count` |
 | `messages` | One row per message (no reactions or group events): `guid`, `conversation_id` (null when it is in no known chat), `sent_at` (null when undated), `day` (local, in `timezone`), `is_from_me`, `sender_handle` (a `people.handle`, null for mine), `sender_written` (the handle as this message writes it), `service`, `text` (as the collector delivered it, masked on the device), `text_unreadable`, `is_edited`, `is_unsent`, `edited_at`, `is_audio`, `reply_to_guid`, `attachments` and `reactions` (JSON arrays, below), `deleted`. Search with `to_tsvector('simple', left(text, 100000))`, the indexed expression, as for frames: the first 100,000 characters |
-| `people` | One row per person other than me: `handle` (the person: an address in lower case, a number's digits), `name` (the address book's, or null), `written` (as Messages writes the handle), `display_name` |
+| `people` | One row per person other than me who appears in Messages: `handle` (the person: an address in lower case, a number's digits), `name` (the Nextcloud address book's, from the `contacts` input, or null), `written` (as Messages writes the handle), `display_name` |
 | `contract` | One row: `version`, the tables' version as the viewer reads them (major.minor, `1.0`), and `lanes`, the lanes the build declared, in order, as a JSON array of their `role`, `source` and `media_kind` (below). Written last in a build |
 
 An app session is a run of frames of one app with no pause over five minutes.
@@ -269,9 +276,9 @@ A load that never completes is never read.
 - A message sent again (an edit, an unsend, another Mac) replaces its row. A
   reaction, a link to a chat, an attachment's metadata or link, or a media record
   reaches its message at the next build; so does a chat whose conversation
-  changed, for all its messages. Chats, their handles and contacts are small and
-  read whole each build: a chat sent again unchanged, or a new title or name,
-  reads no message. A new time zone reads every message again (their local days
+  changed, for all its messages. Chats, their handles and the address book are
+  small and read whole each build: a chat sent again unchanged, or a new title
+  or name, reads no message. A new time zone reads every message again (their local days
   change). A load that changes no message still counts as read: `messages` keeps
   the cursor it read in its table's comment.
 - The result is what a first build over the same rows gives.

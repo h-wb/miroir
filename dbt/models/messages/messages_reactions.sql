@@ -23,4 +23,4 @@ select
     l.target_part
 from standing l
 left join {{ ref('int_apple_messages__rows') }} t on t.guid = l.target_guid
-left join {{ ref('stg_apple_messages__contacts') }} n on n.address = l.sender_handle
+left join {{ ref('int_messages__contact_names') }} n on n.handle = l.sender_handle
