@@ -520,6 +520,13 @@ class MetadataUrlTests(unittest.TestCase):
         os.environ["MIROIR_METADATA__HOST"] = "h"
         self.assertEqual(metadata_url(), "sqlite:///direct.sqlite")
 
+    def test_direct_postgres_urls_use_psycopg2(self):
+        suffix = "db:5432/metadata?sslmode=require"
+        for scheme in ("postgresql", "postgres", "postgresql+psycopg2"):
+            with self.subTest(scheme=scheme):
+                os.environ["MIROIR_METADATA_URL"] = f"{scheme}://{suffix}"
+                self.assertEqual(metadata_url(), f"postgresql+psycopg2://{suffix}")
+
     def test_composes_from_individual_parts(self):
         parts = {
             "MIROIR_METADATA__HOST": "postgres-rw.automation.svc",

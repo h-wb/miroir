@@ -33,7 +33,9 @@ if TYPE_CHECKING:
 def metadata_url() -> str | None:
     """The metadata store's URL from the environment, or None if unset.
 
-    `MIROIR_METADATA_URL` wins when set. Otherwise the URL is composed from
+    `MIROIR_METADATA_URL` wins when set. Schemes `postgresql://` and
+    `postgres://` become `postgresql+psycopg2://`, so a CNPG Secret's `uri`
+    works as is. Other schemes are unchanged. Otherwise the URL is composed from
     `MIROIR_METADATA__{HOST,USERNAME,PASSWORD}` (required) and
     `MIROIR_METADATA__{PORT,DATABASE}` (default 5432 and the username), so a
     cluster can mount credentials it already manages — e.g. the CNPG
@@ -41,6 +43,8 @@ def metadata_url() -> str | None:
     into a secret store.
     """
     if url := os.environ.get("MIROIR_METADATA_URL"):
+        if url.startswith(("postgresql://", "postgres://")):
+            return "postgresql+psycopg2://" + url.split("://", 1)[1]
         return url
     host = os.environ.get("MIROIR_METADATA__HOST")
     username = os.environ.get("MIROIR_METADATA__USERNAME")

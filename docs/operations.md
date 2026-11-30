@@ -43,8 +43,10 @@ schema in Metabase so the new tables show.
 
 ## From a checkout
 
-Every task below needs `mise run pass:login` first and gets only its granted
-secrets.
+Run these tasks in the Paseo pods, where in-cluster names resolve. Each task
+gets only its granted keys from the installation's Kubernetes Secrets through
+fnox's `kubernetes` provider, using a kubeconfig or the general Paseo pod's
+token. There is no login task.
 
 ```bash
 mise run miroir:deploy                                    # deployments apply from the local miroir.json

@@ -151,8 +151,10 @@ configuration to try the read-only commands on.
 `mise run dev:infra` serves the checkout against the existing installation
 instead: its metadata store, its configuration and artifacts at
 `/miroir/data/miroir/` (or `--config` and `--artifacts`), its Prefect pool. It
-receives only `MIROIR_METADATA__PASSWORD`, `MIROIR_SECRET_KEY`,
-`PREFECT_API_URL` and `PREFECT_API_AUTH_STRING`, and stops before connecting if
+gets `MIROIR_METADATA_URL`, `MIROIR_SECRET_KEY`, `PREFECT_API_URL` and
+`PREFECT_API_AUTH_STRING` from the installation's Secrets through fnox's
+`kubernetes` provider. Run it in a Paseo pod, where in-cluster names resolve.
+It stops before connecting if
 a prerequisite is missing: the metadata settings, a configuration with
 `deployment.work_pool`, the shared artifact folder mounted at the same path. Its
 own login token is in `.miroir/dev-infra/api-token`. This is live access: startup

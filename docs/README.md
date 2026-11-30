@@ -79,24 +79,14 @@ dashboards, credentials and settings, history, quirks.
 
 ## Secrets and local configuration
 
-- Every credential a task needs is a Proton Pass reference in the
-  `Automation General` vault, mapped to an environment variable in
-  [`fnox.toml`](../fnox.toml): source tokens, and operator copies of the
-  cluster's Prefect, warehouse and Miroir credentials, kept until tasks read
-  those sources directly. Connections hold their own credentials in Miroir's
-  encrypted store ([Configuration](miroir/configuration.md#credentials)).
-- `mise run pass:login` opens the repo's session (the macOS Keychain, or a pod's
-  `PROTON_PASS_TOKEN`); it extends the dotfiles' global `proton-login` task. Each
-  task gets only the keys its `secrets = [...]` grant lists.
+- Operator tasks read the installation's Secrets through fnox's `kubernetes`
+  provider using a kubeconfig or the general Paseo pod's token. Run them in
+  the Paseo pods, where in-cluster names resolve. There is no login task;
+  each task gets only the keys its `secrets = [...]` grant lists.
+- Until the product's fnox provider is removed, source tokens stay in Proton
+  Pass and use the machine's session. Their references are in
+  [`fnox.toml`](../fnox.toml). Connections can also hold credentials in
+  Miroir's encrypted store ([Configuration](miroir/configuration.md#credentials)).
 - Shared non-secret settings are in [`mise.toml`](../mise.toml); machine
   overrides go in the gitignored `mise.local.toml`. The repo selects no mise
   environment, so a machine keeps its own layers.
-- Inside the cluster, select the tracked [`fnox.cluster.toml`](../fnox.cluster.toml)
-  profile in `mise.local.toml`. It only points `PREFECT_API_URL` at the in-cluster
-  service; do not also set that variable under `[env]`, where it conflicts with
-  the task grant.
-
-  ```toml
-  [secrets.fnox]
-  profile = "cluster"
-  ```
