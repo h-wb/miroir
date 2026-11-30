@@ -23,7 +23,8 @@ This repo is public and general. Work on it with made-up data only.
 ```bash
 mise install && mise exec -- uv sync --dev                # once per worktree (paseo.json does it)
 mise run dev                                               # local server, own empty state under .miroir/dev/
-uv run --locked python -m unittest discover -s tests       # the full suite, collector included
+uv run --locked python -m scripts.test                     # the full suite, collector included, a class per CPU
+uv run --locked python -m unittest discover -s tests       # the same suite in one process
 uv run --locked ruff check src tests scripts collector
 uv run --locked ruff format --check src tests scripts collector
 uv run --locked mypy --follow-imports=silent src
@@ -31,7 +32,7 @@ uv run --locked mypy --strict --config-file collector/pyproject.toml collector/m
 swift test --package-path ios/MiroirKit
 ```
 
-- unittest, not pytest. The Postgres and dbt tests need Postgres binaries: set `MIROIR_TEST_POSTGRES_BIN` (in a workshop pod, `~/.local/share/mise/installs/postgres/17.11/bin`; 18.1 is installed too). Without them those classes error in `setUpClass`. The timeline's JavaScript tests run when `node` is on `PATH`.
+- unittest, not pytest. `scripts/test.py` runs each test class in a worker process, so a class must not depend on another having run; a class's own `setUpClass` still runs once. The Postgres and dbt tests need Postgres binaries: set `MIROIR_TEST_POSTGRES_BIN` (in a workshop pod, `~/.local/share/mise/installs/postgres/17.11/bin`; 18.1 is installed too). Without them those classes error in `setUpClass`. The timeline's JavaScript tests run when `node` is on `PATH`.
 - In the workshop pod, run `~/.local/share/swift-deps/swift test --build-system native --package-path ios/MiroirKit` to use the wrapper's sysroot.
 - CI (`.github/workflows/test.yml`) runs the same lint, format, types and suite on every pull request and on `main`. Run them before each commit.
 
