@@ -40,7 +40,7 @@ docs/              documentation
 ## Set up a checkout
 
 ```bash
-mise install                # uv, fnox, pass-cli
+mise install                # uv and fnox
 mise exec -- uv sync --dev
 mise run dev                # the interface on http://127.0.0.1:8765, local state only
 ```
@@ -48,10 +48,11 @@ mise run dev                # the interface on http://127.0.0.1:8765, local stat
 Paseo runs the first two in a new worktree (`paseo.json`) and offers `dev` and
 `infra` as service scripts. `mise run dev` needs no secret.
 
-Tasks that reach the installation (`dev:infra`, `miroir:deploy`,
-`miroir:refresh`, `prefect`) need a Proton Pass session: `mise run pass:login`
-once per host. Each task receives only the fnox secrets its `secrets = [...]`
-grant lists; nothing enters the shell. `mise secrets ls` shows names and grants
+Run the operator tasks (`dev:infra`, `miroir:deploy`, `miroir:refresh`, `prefect`)
+in the Paseo pods, where in-cluster names resolve. The fnox `kubernetes`
+provider reads the installation's Secrets using a kubeconfig or the general
+Paseo pod's token; there is no login task. Each task gets only its listed keys.
+`mise secrets ls` shows names and grants
 without fetching values; an ad-hoc command uses `mise x --secrets KEY -- <command>`.
 Shared defaults are in `mise.toml`; machine overrides go in the gitignored
 `mise.local.toml`. More: [development](docs/miroir/README.md#develop-it).

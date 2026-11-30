@@ -2,7 +2,6 @@ min_version = "2026.10.4"   # task secret grants require mise secrets
 
 [tools]
 uv = "latest"
-"github:protonpass/pass-cli" = "latest"   # Proton Pass CLI (fnox backend)
 "github:jdx/fnox" = "latest"              # fetches secrets for explicitly granted tasks
 
 [settings]
@@ -12,7 +11,6 @@ experimental = true
 
 # Shared non-secret defaults. Override machine-specific settings in the
 # gitignored mise.local.toml, without changing the machine's mise environments.
-# mise grants each task only its listed fnox secrets; nothing enters the shell.
 [env]
 _.python.venv = {path = ".venv", create = true}
 RUNTIME__LOG_LEVEL = "INFO"
@@ -20,37 +18,15 @@ RUNTIME__HTTP_SHOW_ERROR_BODY = "true"
 PREFECT_SERVER_ALLOW_EPHEMERAL_MODE = "false"
 PREFECT_LOGGING_EXTRA_LOGGERS = "dlt"
 PREFECT_LOGGING_LOG_PRINTS = "true"
-DESTINATION__POSTGRES__CREDENTIALS__HOST = "postgres-metabase-rw.automation.svc"
-DESTINATION__POSTGRES__CREDENTIALS__PORT = "5432"
-DESTINATION__POSTGRES__CREDENTIALS__DATABASE = "metabase"
-DESTINATION__POSTGRES__CREDENTIALS__USERNAME = "metabase"
-# Miroir's own metadata store (decision 015): schema miroir_meta in the
-# postgres-miroir CNPG cluster. The password is a fnox secret (the app user's
-# password from the cluster's postgres-miroir-app secret); the URL is composed
-# from these parts.
-MIROIR_METADATA__HOST = "postgres-miroir-rw.automation.svc"
-MIROIR_METADATA__PORT = "5432"
-MIROIR_METADATA__DATABASE = "miroir"
-MIROIR_METADATA__USERNAME = "miroir"
-# The workstation and pod tokens read the `Automation General` vault. Both use this
-# repo session (shared by its Paseo worktrees).
-PROTON_PASS_SESSION_DIR = "{{env.HOME}}/.local/state/pass-cli/dlt"
-PROTON_PASS_AGENT_REASON = "dlt fnox"
-
-[tasks."pass:login"]
-extends = "proton-login"
-description = "Authenticate the dlt Proton Pass session using dotfiles' global task"
-env.PROTON_PASS_LOGIN_SESSION = "dlt"
 
 [tasks.dev]
-description = "Serve Miroir with workspace-local SQLite/DuckDB state (no Proton secrets)"
+description = "Serve Miroir with workspace-local SQLite/DuckDB state (no installation secrets)"
 run = "uv run --locked python -m scripts.dev local"
 
 [tasks."dev:infra"]
 description = "Serve this checkout against the existing Miroir installation"
-depends = ["pass:login"]
 secrets = [
-  "MIROIR_METADATA__PASSWORD",
+  "MIROIR_METADATA_URL",
   "MIROIR_SECRET_KEY",
   "PREFECT_API_URL",
   "PREFECT_API_AUTH_STRING",
@@ -61,28 +37,25 @@ run = "uv run --locked python -m scripts.dev infra"
 # miroir.json must match the copy on the NFS export; flow runs read the
 # cluster path (MIROIR_PREFECT_CONFIG_PATH), not this file.
 [tasks."miroir:deploy"]
-depends = ["pass:login"]
 description = "Reconcile Prefect deployments with miroir.json (see plan first)"
 secrets = [
   "PREFECT_API_URL",
   "PREFECT_API_AUTH_STRING",
-  "MIROIR_METADATA__PASSWORD",
+  "MIROIR_METADATA_URL",
 ]
 env = { MIROIR_PREFECT_CONFIG_PATH = "/miroir/data/miroir/miroir.json" }
 run = "miroir --config miroir.json deployments apply"
 
 [tasks."miroir:refresh"]
-depends = ["pass:login"]
 description = "Close unverified runs from Prefect's state (crash -> lost, cancel -> cancelled)"
 secrets = [
   "PREFECT_API_URL",
   "PREFECT_API_AUTH_STRING",
-  "MIROIR_METADATA__PASSWORD",
+  "MIROIR_METADATA_URL",
 ]
 run = "miroir --config miroir.json refresh"
 
 [tasks.prefect]
-depends = ["pass:login"]
 description = "Run the prefect CLI with secrets (e.g. mise run prefect -- deployment ls)"
 secrets = ["PREFECT_API_URL", "PREFECT_API_AUTH_STRING"]
 run = "prefect"

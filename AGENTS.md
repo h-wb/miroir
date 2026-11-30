@@ -7,7 +7,7 @@ The code of Miroir, the warehouse, and of `miroir-collector`, the program that f
 This repo is public and general. Work on it with made-up data only.
 
 - Never read or query the warehouse, Metabase, the job runner's API or a database of the installation, and never open real exports, captured batches or screenshots. A bug that shows only on real data is reproduced in the private workshop.
-- Never write personal details, a real domain, addresses, names of people, counts of real rows, or secrets: in code, tests, fixtures, pages, commits or pull requests. Write `miroir.example` for the server's address. Secrets are fnox references to Proton Pass (`fnox.toml`), never values.
+- Never write personal details, a real domain, addresses, names of people, counts of real rows, or secrets: in code, tests, fixtures, pages, commits or pull requests. Write `miroir.example` for the server's address. `fnox.toml` holds references, never values.
 - Fixtures in `tests/` and `collector/tests/` are synthetic. Keep them so.
 
 ## Layout
@@ -19,6 +19,11 @@ This repo is public and general. Work on it with made-up data only.
 - Pages: [docs/README.md](docs/README.md) is the index. Design decisions: [docs/miroir/decisions.md](docs/miroir/decisions.md), cited by number from code and pages.
 
 ## Run, test, lint
+
+Run operator tasks in the Paseo pods, where in-cluster names resolve. They read
+the installation's Kubernetes Secrets through fnox using a kubeconfig or the
+general Paseo pod's token; there is no login task. The product's fnox provider
+still reads source tokens from Proton Pass using the machine's session.
 
 ```bash
 mise install && mise exec -- uv sync --dev                # once per worktree (paseo.json does it)

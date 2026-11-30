@@ -1,6 +1,6 @@
-# Proton Pass references for Miroir's secrets; no values, safe to commit.
-# mise gives a task only the keys in its `secrets = [...]` list; for a one-off
-# command use `mise x --secrets KEY -- <command>`. Log in with `mise run pass:login`.
+[providers.k8s]
+type = "kubernetes"
+namespace = "automation"
 
 [providers.protonpass]
 type = "proton-pass"
@@ -8,19 +8,15 @@ vault = "Automation General"
 agent_reason = "dlt fnox"
 
 [secrets]
-# Source credentials.
 LISTENBRAINZ__ACCESS_TOKEN     = { provider = "protonpass", value = "pass://Automation General/listenbrainz/access-token" }
 BIKESHARE__MEMBER_ID           = { provider = "protonpass", value = "pass://Automation General/bikeshare/member-id" }
 BIKESHARE__AUTHORIZATION_TOKEN = { provider = "protonpass", value = "pass://Automation General/bikeshare/authorization-token" }
 GITHUB__ACCESS_TOKEN           = { provider = "protonpass", value = "pass://Automation General/github-pipelines/access-token" }
 
-# Operator copies of cluster credentials (BWS items `prefect` and `miroir`, CNPG
-# secrets `postgres-metabase-app` and `postgres-miroir-app`).
 DESTINATION__POSTGRES__CREDENTIALS__PASSWORD = { provider = "protonpass", value = "pass://Automation General/postgres-metabase/password" }
-PREFECT_API_URL                              = { provider = "protonpass", value = "pass://Automation General/prefect/api-url" }
-PREFECT_API_AUTH_STRING                      = { provider = "protonpass", value = "pass://Automation General/prefect/api-auth-string" }
-# The only API token, so full admin.
-MIROIR_API_TOKEN                             = { provider = "protonpass", value = "pass://Automation General/miroir/api-token" }
-MIROIR_METADATA__PASSWORD                    = { provider = "protonpass", value = "pass://Automation General/miroir/metadata-password" }
-# Decrypts stored connection credentials. Copy the existing key; never generate a new one.
-MIROIR_SECRET_KEY                            = { provider = "protonpass", value = "pass://Automation General/miroir/secret-key" }
+
+MIROIR_METADATA_URL = { provider = "k8s", value = "postgres-miroir-app/uri" }
+MIROIR_SECRET_KEY = { provider = "k8s", value = "miroir-secret/MIROIR_SECRET_KEY" }
+MIROIR_API_TOKEN = { provider = "k8s", value = "miroir-secret/MIROIR_API_TOKEN" }
+PREFECT_API_URL = { provider = "k8s", value = "prefect-secret/PREFECT_API_URL" }
+PREFECT_API_AUTH_STRING = { provider = "k8s", value = "prefect-secret/PREFECT_API_AUTH_STRING" }

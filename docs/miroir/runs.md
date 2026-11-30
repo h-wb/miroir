@@ -182,7 +182,8 @@ them is in
 [home-ops](https://github.com/h-wb/home-ops/blob/main/kubernetes/apps/main/automation/miroir/README.md).
 The repo's own tasks, `mise run miroir:deploy` and `mise run miroir:refresh`,
 run `deployments apply` and `refresh` from a checkout whose gitignored
-`miroir.json` matches the installation's.
+`miroir.json` matches the installation's. Run them in the Paseo pods, where
+in-cluster names resolve; see [operator credentials](../operations.md#from-a-checkout).
 
 ## Analysis builds
 
