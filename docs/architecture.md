@@ -33,6 +33,7 @@ towards its parts, one step at a time, and this page says where it is now.
 | `src/web/`, `src/cli/` | Transport and presentation; both call the same control services. `src/web/app.py` is the control plane's admin part (its API and pages); `src/cli/compose.py` (`serve`) and `src/cli/view.py` (`view`) are the web server's composition roots | Contain logic of their own; web never imports the viewer |
 | `src/web/shell/` (the web shell) | One HTTP surface both the admin part and the viewer mount: who is asking and what they may open (`auth.py`: one small check per way of logging in, the access tokens, `requires` for a route and `Caller` for a handler), `/login`, `/logout` and `/auth/refresh`, the security headers with a content security policy per mounted part, `/static/`, the template loader with `base.html`, `login.html` and `error.html`, and the header's navigation, to which each part adds its links | Import anything of Miroir but the kernel |
 | `collector/` (`miroir-collector`) | On a personal machine: read a local source, withhold secrets, deliver to a receiving URL, remember what was acknowledged | Parse or load anything, or import any server code |
+| `ios/` ([MiroirKit](../ios/README.md)) | A Swift client that reads the viewer API over HTTP | Import anything from `src/` |
 
 ## Who may import whom
 
