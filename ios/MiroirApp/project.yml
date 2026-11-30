@@ -1,0 +1,44 @@
+name: Miroir
+options:
+  deploymentTarget:
+    iOS: '26.0'
+packages:
+  MiroirKit:
+    path: ../MiroirKit
+targets:
+  Miroir:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: MiroirKit
+        product: MiroirFeatures
+    configFiles:
+      Debug: Base.xcconfig
+      Release: Base.xcconfig
+    settings:
+      base:
+        SWIFT_VERSION: '6.0'
+        SWIFT_STRICT_CONCURRENCY: complete
+        PRODUCT_BUNDLE_IDENTIFIER: $(MIROIR_BUNDLE_IDENTIFIER)
+        TARGETED_DEVICE_FAMILY: '1,2'
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Miroir
+        CFBundleShortVersionString: '1.0'
+        CFBundleVersion: '1'
+        NSFaceIDUsageDescription: Unlock your private timeline in Miroir.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight

@@ -53,6 +53,9 @@ public struct MiroirClient: Sendable {
         }
     }
 
+    /// Verify the credential independently of timeline readiness.
+    public func validateCredential() async throws { _ = try await tokens.current() }
+
     public func health() async throws -> Health { try await get(["health"]) }
 
     public func days(from: Day, to: Day) async throws -> Days {

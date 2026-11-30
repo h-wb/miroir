@@ -1,0 +1,4 @@
+MIROIR_BUNDLE_IDENTIFIER = example.miroir.viewer
+
+// Last, so a local override wins: copy Local.xcconfig.example to Local.xcconfig.
+#include? "Local.xcconfig"

@@ -2,17 +2,30 @@
 area: "[[Homelab]]"
 categories:
   - "[[Resources]]"
-summary: How to test MiroirKit, the Swift client of the viewer API, and regenerate its contract fixtures.
+summary: How to build and install the native Miroir viewer, test its Swift package, and regenerate its contract fixtures.
 topics:
   - "[[Warehouse]]"
 created: 2026-11-30T14:00
 ---
 
-# MiroirKit
+# Miroir for iOS
 
-MiroirKit is a Foundation-only Swift package for the [viewer API](../docs/miroir/timeline.md#the-api). It exchanges a `timeline:read` credential for a short-lived access token and reads timeline, conversation, search and media data. This directory does not contain the iOS app or any UI; see [the decision](../docs/decisions/2026-11-30-native-client.md).
+Miroir is a native viewer for iOS 26 and later. Its tabs are Day, Conversations and Search. Face ID is on by default, with device passcode fallback. Conversation filters, the photos grid and QR connect are not in this version.
 
-`MiroirKit/Sources/MiroirKit/` holds the client and models. `MiroirKit/Tests/MiroirKitTests/` holds XCTest tests and the generated `Fixtures/` directory.
+- `MiroirKit/` contains the Foundation-only [viewer API](../docs/miroir/timeline.md#the-api) client and the `MiroirFeatures` models. Both build and test on Linux. `MiroirKit/Tests/MiroirKitTests/Fixtures/` contains the generated API contract fixtures.
+- `MiroirApp/` contains SwiftUI views and the Keychain, device authentication and protected cache adapters. This target needs Xcode on a Mac; see [the decision](../docs/decisions/2026-11-30-native-client.md).
+
+## Install
+
+From the repo root on a Mac with Xcode 26 (and its iOS SDK) and mise installed, run `ios/MiroirApp/build-ipa.sh`. It writes the unsigned archive to `ios/MiroirApp/build/Miroir.ipa`. Alternatively, download CI's `Miroir-ipa` artifact and extract `Miroir.ipa`. Open the `.ipa` in SideStore on the device; SideStore signs and installs it with your Apple ID.
+
+To work in Xcode, run `mise exec xcodegen@2.49.0 -- xcodegen generate` from `ios/MiroirApp`, then open `Miroir.xcodeproj`. For a device build from Xcode, copy `Local.xcconfig.example` to `Local.xcconfig`, set your team and, if necessary, override the bundle identifier. The local file is ignored by Git.
+
+On first launch, enter the server URL (for example, `https://miroir.example`) and a `timeline:read` credential made on that server's Credentials page. The phone must be able to reach the server over HTTPS. Do not enter the admin token.
+
+## Design
+
+Liquid Glass is for controls, not content: the Day image has floating controls and zooms into detail; the thread has a floating jump-to-day button; Search lives in the native search tab and shows thumbnails and highlighted snippets. On wider layouts Day puts the timeline beside the frame, Conversations puts the thread beside the list, and Search previews the selected result beside its list. Size follows the available space, not the device model. The frame position, open thread and search query stay in the models when the layout changes. The app supports Dynamic Type, VoiceOver and light and dark appearances. The Swift libraries still target iOS 18 and macOS 15.
 
 ## Run the tests
 
