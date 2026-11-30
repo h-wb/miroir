@@ -1,0 +1,872 @@
+{
+  "builtTestProducts" : [
+    {
+      "binaryPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.xctest",
+      "coverageBinaryPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.xctest",
+      "packagePath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit",
+      "productName" : "MiroirKitPackageTests"
+    }
+  ],
+  "copyCommands" : {
+    "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit_MiroirKitTests.resources/Fixtures" : {
+      "inputs" : [
+        {
+          "kind" : "directory",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Tests/MiroirKitTests/Fixtures"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "directory",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit_MiroirKitTests.resources/Fixtures"
+        }
+      ]
+    }
+  },
+  "explicitTargetDependencyImportCheckingMode" : {
+    "none" : {
+
+    }
+  },
+  "generatedSourceTargetSet" : [
+    "MiroirKitPackageDiscoveredTests"
+  ],
+  "pluginDescriptions" : [
+
+  ],
+  "swiftCommands" : {
+    "C.MiroirKit-x86_64-unknown-linux-gnu-debug.module" : {
+      "executable" : "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc",
+      "fileList" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/sources",
+      "importPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Conversations.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/HTTP.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/MiroirClient.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Search.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Timeline.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/WireValues.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/swift-version--22AB3C76D9F76EE4.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "MiroirKit",
+      "moduleOutputPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKit.swiftmodule",
+      "objects" : [
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/Conversations.swift.o",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/HTTP.swift.o",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/MiroirClient.swift.o",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/Search.swift.o",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/Timeline.swift.o",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/WireValues.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "x86_64-unknown-linux-gnu",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-j16",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/include/MiroirKit-Swift.h",
+        "-swift-version",
+        "6",
+        "-g",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "miroirkit",
+        "-Xcc",
+        "-fno-omit-frame-pointer"
+      ],
+      "outputFileMapPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/Conversations.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/HTTP.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/MiroirClient.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/Search.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/Timeline.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/WireValues.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKit.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Conversations.swift",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/HTTP.swift",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/MiroirClient.swift",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Search.swift",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Timeline.swift",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/WireValues.swift"
+      ],
+      "tempsPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.MiroirKitPackageDiscoveredTests-x86_64-unknown-linux-gnu-debug.module" : {
+      "executable" : "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc",
+      "fileList" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/sources",
+      "importPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/MiroirKitTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/all-discovered-tests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/swift-version--22AB3C76D9F76EE4.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitTests.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "MiroirKitPackageDiscoveredTests",
+      "moduleOutputPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitPackageDiscoveredTests.swiftmodule",
+      "objects" : [
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/MiroirKitTests.swift.o",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/all-discovered-tests.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "x86_64-unknown-linux-gnu",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j16",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/include/MiroirKitPackageDiscoveredTests-Swift.h",
+        "-g",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "miroirkit",
+        "-Xcc",
+        "-fno-omit-frame-pointer"
+      ],
+      "outputFileMapPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/MiroirKitTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/all-discovered-tests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitPackageDiscoveredTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/MiroirKitTests.swift",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/all-discovered-tests.swift"
+      ],
+      "tempsPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.MiroirKitPackageTests-x86_64-unknown-linux-gnu-debug.module" : {
+      "executable" : "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc",
+      "fileList" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/sources",
+      "importPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.derived/runner.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/swift-version--22AB3C76D9F76EE4.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitTests.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitPackageDiscoveredTests.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "MiroirKitPackageTests",
+      "moduleOutputPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitPackageTests.swiftmodule",
+      "objects" : [
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/runner.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "x86_64-unknown-linux-gnu",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j16",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/include/MiroirKitPackageTests-Swift.h",
+        "-g",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "miroirkit",
+        "-Xcc",
+        "-fno-omit-frame-pointer"
+      ],
+      "outputFileMapPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/runner.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitPackageTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.derived/runner.swift"
+      ],
+      "tempsPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.MiroirKitTests-x86_64-unknown-linux-gnu-debug.module" : {
+      "executable" : "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc",
+      "fileList" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/sources",
+      "importPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Tests/MiroirKitTests/ClientTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Tests/MiroirKitTests/ContractTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/DerivedSources/resource_bundle_accessor.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/swift-version--22AB3C76D9F76EE4.txt"
+        },
+        {
+          "kind" : "virtual",
+          "name" : "<MiroirKitTests-x86_64-unknown-linux-gnu-debug.module-resources>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKit.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "MiroirKitTests",
+      "moduleOutputPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitTests.swiftmodule",
+      "objects" : [
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/ClientTests.swift.o",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/ContractTests.swift.o",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/resource_bundle_accessor.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "x86_64-unknown-linux-gnu",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j16",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE",
+        "-module-cache-path",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-swift-version",
+        "6",
+        "-g",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "miroirkit",
+        "-Xcc",
+        "-fno-omit-frame-pointer"
+      ],
+      "outputFileMapPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/ClientTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/ContractTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/resource_bundle_accessor.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Tests/MiroirKitTests/ClientTests.swift",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Tests/MiroirKitTests/ContractTests.swift",
+        "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/DerivedSources/resource_bundle_accessor.swift"
+      ],
+      "tempsPath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build",
+      "wholeModuleOptimization" : false
+    }
+  },
+  "swiftFrontendCommands" : {
+
+  },
+  "swiftTargetScanArgs" : {
+    "MiroirKit" : [
+      "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc",
+      "-module-name",
+      "MiroirKit",
+      "-package-name",
+      "miroirkit",
+      "-c",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Conversations.swift",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/HTTP.swift",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/MiroirClient.swift",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Search.swift",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Timeline.swift",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/WireValues.swift",
+      "-I",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules",
+      "-target",
+      "x86_64-unknown-linux-gnu",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-j16",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/include/MiroirKit-Swift.h",
+      "-swift-version",
+      "6",
+      "-g",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "miroirkit",
+      "-Xcc",
+      "-fno-omit-frame-pointer",
+      "-driver-use-frontend-path",
+      "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc"
+    ],
+    "MiroirKitPackageDiscoveredTests" : [
+      "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc",
+      "-module-name",
+      "MiroirKitPackageDiscoveredTests",
+      "-package-name",
+      "miroirkit",
+      "-c",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/MiroirKitTests.swift",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/all-discovered-tests.swift",
+      "-I",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules",
+      "-target",
+      "x86_64-unknown-linux-gnu",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j16",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/include/MiroirKitPackageDiscoveredTests-Swift.h",
+      "-g",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "miroirkit",
+      "-Xcc",
+      "-fno-omit-frame-pointer",
+      "-driver-use-frontend-path",
+      "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc"
+    ],
+    "MiroirKitPackageTests" : [
+      "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc",
+      "-module-name",
+      "MiroirKitPackageTests",
+      "-package-name",
+      "miroirkit",
+      "-c",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.derived/runner.swift",
+      "-I",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules",
+      "-target",
+      "x86_64-unknown-linux-gnu",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j16",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/include/MiroirKitPackageTests-Swift.h",
+      "-g",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "miroirkit",
+      "-Xcc",
+      "-fno-omit-frame-pointer",
+      "-driver-use-frontend-path",
+      "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc"
+    ],
+    "MiroirKitTests" : [
+      "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc",
+      "-module-name",
+      "MiroirKitTests",
+      "-package-name",
+      "miroirkit",
+      "-c",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Tests/MiroirKitTests/ClientTests.swift",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Tests/MiroirKitTests/ContractTests.swift",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/DerivedSources/resource_bundle_accessor.swift",
+      "-I",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules",
+      "-target",
+      "x86_64-unknown-linux-gnu",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j16",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE",
+      "-module-cache-path",
+      "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-swift-version",
+      "6",
+      "-g",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "miroirkit",
+      "-Xcc",
+      "-fno-omit-frame-pointer",
+      "-driver-use-frontend-path",
+      "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc"
+    ]
+  },
+  "targetDependencyMap" : {
+    "MiroirKit" : [
+
+    ],
+    "MiroirKitPackageDiscoveredTests" : [
+      "MiroirKitTests",
+      "MiroirKit"
+    ],
+    "MiroirKitPackageTests" : [
+      "MiroirKitPackageDiscoveredTests",
+      "MiroirKitTests",
+      "MiroirKit"
+    ],
+    "MiroirKitTests" : [
+      "MiroirKit"
+    ]
+  },
+  "testDiscoveryCommands" : {
+    "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/all-discovered-tests.swift" : {
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/ClientTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/ContractTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/resource_bundle_accessor.swift.o"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/MiroirKitTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/all-discovered-tests.swift"
+        }
+      ]
+    }
+  },
+  "testEntryPointCommands" : {
+    "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.derived/runner.swift" : {
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/Modules/MiroirKitPackageDiscoveredTests.swiftmodule"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.derived/runner.swift"
+        }
+      ]
+    }
+  },
+  "traitConfiguration" : {
+    "default" : [
+      {
+
+      }
+    ]
+  },
+  "writeCommands" : {
+    "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Conversations.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/HTTP.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/MiroirClient.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Search.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/Timeline.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Sources/MiroirKit/WireValues.swift"
+        }
+      ],
+      "outputFilePath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/sources"
+    },
+    "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/MiroirKitTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/all-discovered-tests.swift"
+        }
+      ],
+      "outputFilePath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/sources"
+    },
+    "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.derived/runner.swift"
+        }
+      ],
+      "outputFilePath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/sources"
+    },
+    "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.product/Objects.LinkFileList" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<link-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/Conversations.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/HTTP.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/MiroirClient.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/MiroirKit.swiftmodule.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/Search.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/Timeline.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKit.build/WireValues.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/MiroirKitPackageDiscoveredTests.swiftmodule.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/MiroirKitTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/all-discovered-tests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/MiroirKitPackageTests.swiftmodule.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.build/runner.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/ClientTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/ContractTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/MiroirKitTests.swiftmodule.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/resource_bundle_accessor.swift.o"
+        }
+      ],
+      "outputFilePath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageTests.product/Objects.LinkFileList"
+    },
+    "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Tests/MiroirKitTests/ClientTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/Tests/MiroirKitTests/ContractTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/DerivedSources/resource_bundle_accessor.swift"
+        }
+      ],
+      "outputFilePath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitTests.build/sources"
+    },
+    "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/swift-version--22AB3C76D9F76EE4.txt" : {
+      "alwaysOutOfDate" : true,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<swift-get-version>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/home/paseo/.local/share/mise/installs/swift/6.4.3/usr/bin/swiftc"
+        }
+      ],
+      "outputFilePath" : "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/swift-version--22AB3C76D9F76EE4.txt"
+    }
+  }
+}

@@ -1,0 +1,213 @@
+{
+  "after": "WyIyMDI2LTAxLTEwVDA2OjEwOjAwKzAxOjAwIiwiYTA2Il0",
+  "analysis": "timeline",
+  "before": "WyIyMDI2LTAxLTEwVDA1OjMwOjAwKzAxOjAwIiwiYTA4Il0",
+  "conversation_id": "00000000000000000000000000000003",
+  "messages": [
+    {
+      "attachments": [
+        {
+          "bytes": null,
+          "guid": "p1",
+          "kind": "image",
+          "media": {
+            "connection": "m",
+            "key": "p1.jpeg",
+            "kind": "attachments",
+            "state": "thumbnails",
+            "status": "made"
+          },
+          "mime_type": "image/jpeg",
+          "transfer_name": null
+        }
+      ],
+      "audio": false,
+      "day": "2026-01-09",
+      "edited": false,
+      "edited_at": null,
+      "from_me": false,
+      "guid": "a08",
+      "reactions": [],
+      "reply_to": null,
+      "sender": {
+        "display_name": "Alex Example",
+        "handle": "5555550101"
+      },
+      "sent_at": "2026-01-09T23:30:00-05:00",
+      "service": "iMessage",
+      "text": "note 1",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    },
+    {
+      "attachments": [
+        {
+          "bytes": null,
+          "guid": "p2",
+          "kind": "image",
+          "media": {
+            "connection": "m",
+            "key": "p2.png",
+            "kind": "attachments",
+            "state": "stored",
+            "status": "failed"
+          },
+          "mime_type": "image/png",
+          "transfer_name": null
+        }
+      ],
+      "audio": false,
+      "day": "2026-01-09",
+      "edited": false,
+      "edited_at": null,
+      "from_me": true,
+      "guid": "a16",
+      "reactions": [],
+      "reply_to": null,
+      "sender": null,
+      "sent_at": "2026-01-09T23:30:00-05:00",
+      "service": "iMessage",
+      "text": "note 2",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    },
+    {
+      "attachments": [
+        {
+          "bytes": null,
+          "guid": "p3",
+          "kind": "image",
+          "media": {
+            "connection": "m",
+            "key": "p3.jpeg",
+            "kind": "attachments",
+            "state": "unknown",
+            "status": null
+          },
+          "mime_type": "image/jpeg",
+          "transfer_name": null
+        }
+      ],
+      "audio": false,
+      "day": "2026-01-09",
+      "edited": false,
+      "edited_at": null,
+      "from_me": false,
+      "guid": "a03",
+      "reactions": [],
+      "reply_to": null,
+      "sender": {
+        "display_name": "Alex Example",
+        "handle": "5555550101"
+      },
+      "sent_at": "2026-01-09T23:50:00-05:00",
+      "service": "iMessage",
+      "text": "note 3",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    },
+    {
+      "attachments": [
+        {
+          "bytes": null,
+          "guid": "p4",
+          "kind": "video",
+          "media": null,
+          "mime_type": "video/quicktime",
+          "transfer_name": null
+        }
+      ],
+      "audio": false,
+      "day": "2026-01-09",
+      "edited": false,
+      "edited_at": null,
+      "from_me": true,
+      "guid": "a11",
+      "reactions": [],
+      "reply_to": null,
+      "sender": null,
+      "sent_at": "2026-01-09T23:50:00-05:00",
+      "service": "iMessage",
+      "text": "note 4",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    },
+    {
+      "attachments": [],
+      "audio": false,
+      "day": "2026-01-09",
+      "edited": false,
+      "edited_at": null,
+      "from_me": false,
+      "guid": "a19",
+      "reactions": [
+        {
+          "at": "2026-01-10T00:51:00-05:00",
+          "from_me": false,
+          "kind": "love",
+          "part": 0,
+          "sender": "Alex Example"
+        },
+        {
+          "at": "2026-01-10T00:52:00-05:00",
+          "from_me": true,
+          "kind": "like",
+          "part": 0,
+          "sender": null
+        }
+      ],
+      "reply_to": null,
+      "sender": {
+        "display_name": "Alex Example",
+        "handle": "5555550101"
+      },
+      "sent_at": "2026-01-09T23:50:00-05:00",
+      "service": "iMessage",
+      "text": "note 5",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    },
+    {
+      "attachments": [],
+      "audio": false,
+      "day": "2026-01-10",
+      "edited": false,
+      "edited_at": null,
+      "from_me": true,
+      "guid": "a01",
+      "reactions": [],
+      "reply_to": null,
+      "sender": null,
+      "sent_at": "2026-01-10T00:10:00-05:00",
+      "service": "iMessage",
+      "text": "",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": true
+    },
+    {
+      "attachments": [],
+      "audio": false,
+      "day": "2026-01-10",
+      "edited": false,
+      "edited_at": null,
+      "from_me": true,
+      "guid": "a06",
+      "reactions": [],
+      "reply_to": "a19",
+      "sender": null,
+      "sent_at": "2026-01-10T00:10:00-05:00",
+      "service": "iMessage",
+      "text": "note 6",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    }
+  ],
+  "timezone": "America/Toronto"
+}

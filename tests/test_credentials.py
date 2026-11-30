@@ -190,6 +190,20 @@ class CredentialTests(ReportFixture):
                     if status == 403 and path.startswith("/api/"):
                         self.assertEqual(response.json(), {"error": "forbidden"})
 
+    def test_a_bearer_gets_json_on_every_path(self):
+        expired = AccessTokens(ADMIN).sign(
+            Principal("token", "synthetic", ("timeline:read",)), ttl=-1
+        )
+        for app in (self.serve_app, self.view_app):
+            for path in ("/media/screen/screenshots/a.jpeg", "/timeline"):
+                for secret, error in ((expired, "expired"), ("wrong", "unauthorized")):
+                    with self.subTest(app=app, path=path, error=error):
+                        response = self.client_for(app).get(
+                            path, headers=bearer(secret)
+                        )
+                        self.assertEqual(response.status_code, 401)
+                        self.assertEqual(response.json(), {"error": error})
+
     def test_new_delivery_and_session_secrets_are_prefixed(self):
         self.assertTrue(
             self.service.create_delivery_token("screen").startswith("miroir_dlv_")

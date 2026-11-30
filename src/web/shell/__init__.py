@@ -304,6 +304,13 @@ class Shell:
             found = await run_in_threadpool(self.auth.authenticate, request)
             principal, expired = found.principal, found.expired
             if principal is None:
+                if bearer_token(request) is not None:
+                    # A client, not a browser: JSON on every path, so a native
+                    # client renews its access token wherever it expired.
+                    return JSONResponse(
+                        {"error": "expired" if expired else "unauthorized"},
+                        status_code=401,
+                    )
                 htmx = request.headers.get("hx-request") == "true"
                 target = "/login"
                 if (

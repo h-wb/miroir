@@ -1,0 +1,17 @@
+{
+  "": {
+    "swift-dependencies": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/primary.swiftdeps"
+  },
+  "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/MiroirKitTests.swift": {
+    "dependencies": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/MiroirKitTests.d",
+    "object": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/MiroirKitTests.swift.o",
+    "swiftmodule": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/MiroirKitTests~partial.swiftmodule",
+    "swift-dependencies": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/MiroirKitTests.swiftdeps",
+    "diagnostics": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/MiroirKitTests.dia"  },
+  "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.derived/all-discovered-tests.swift": {
+    "dependencies": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/all-discovered-tests.d",
+    "object": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/all-discovered-tests.swift.o",
+    "swiftmodule": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/all-discovered-tests~partial.swiftmodule",
+    "swift-dependencies": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/all-discovered-tests.swiftdeps",
+    "diagnostics": "/home/paseo/.paseo/worktrees/152rv8r6/lazy-kiwi/ios/MiroirKit/.build/x86_64-unknown-linux-gnu/debug/MiroirKitPackageDiscoveredTests.build/all-discovered-tests.dia"  }
+}

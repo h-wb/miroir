@@ -1,0 +1,9 @@
+{
+  "analysis": "timeline",
+  "configured": true,
+  "message": "The timeline database is reachable and read-only.",
+  "read_only": true,
+  "ready": true,
+  "statement_timeout": "5s",
+  "timezone": "America/Toronto"
+}

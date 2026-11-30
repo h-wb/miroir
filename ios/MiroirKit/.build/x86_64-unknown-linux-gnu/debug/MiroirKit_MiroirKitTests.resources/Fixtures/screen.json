@@ -1,0 +1,71 @@
+{
+  "analysis": "timeline",
+  "apps": [
+    {
+      "bundle_id": "com.apple.Safari",
+      "colour": "#2196f3",
+      "name": "Safari"
+    },
+    {
+      "bundle_id": "com.apple.Terminal",
+      "colour": "#424242",
+      "name": "Terminal"
+    },
+    {
+      "bundle_id": "com.apple.Notes",
+      "colour": "#fbc02d",
+      "name": "Notes"
+    },
+    {
+      "bundle_id": "com.apple.mail",
+      "colour": "#42a5f5",
+      "name": "Mail"
+    }
+  ],
+  "connection": "screen",
+  "count": 7,
+  "day": "2026-11-20",
+  "end": "2026-11-21T00:00:00-05:00",
+  "frames": {
+    "app": [
+      0,
+      0,
+      1,
+      2,
+      3,
+      3,
+      3
+    ],
+    "key": [
+      "2026/11/20/1795150800.jpeg",
+      "2026/11/20/1795150860.jpeg",
+      "2026/11/20/1795150920.jpeg",
+      "2026/11/20/1795154400.jpeg",
+      "2026/11/20/1795154500.jpeg",
+      "2026/11/20/same-a.jpeg",
+      "2026/11/20/same-b.jpeg"
+    ],
+    "media": [
+      1,
+      2,
+      0,
+      0,
+      3,
+      0,
+      0
+    ],
+    "t": [
+      0,
+      60,
+      120,
+      3600,
+      3700,
+      7200,
+      7200
+    ]
+  },
+  "media_kind": "screenshots",
+  "start": "2026-11-20T00:00:00-05:00",
+  "timezone": "America/Toronto",
+  "truncated": false
+}
