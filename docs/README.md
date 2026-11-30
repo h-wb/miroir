@@ -31,11 +31,13 @@ What is deployed and how to operate it:
 | [The package split](decisions/2026-11-25-package-split.md) | The parts the code is split into, their contracts and the order of the move (2026-11-25) |
 | [Contact names come from Nextcloud](decisions/2026-11-28-nextcloud-contacts.md) | The address books loaded raw over CardDAV for contact names, in place of the collector's (2026-11-28) |
 | [Credentials and permissions](decisions/2026-11-29-credentials.md) | One kind of credential with named permissions, sessions that end, and short-lived access tokens `view` checks without the store (2026-11-29) |
+| [A native client starts as MiroirKit](decisions/2026-11-30-native-client.md) | A Swift client tested against fixtures from the viewer API (2026-11-30) |
 | [Writing an integration](miroir/integrations.md) | How a connector is written and tested |
 | [Observability](observability.md) | How Miroir tells a quiet source from a broken one; metrics and alert rules |
 | [Operations](operations.md) | Adding a device source or an analysis, commands from a checkout, symptoms and failures seen |
 | [Releases](releases.md) | How the collector is versioned and released |
 | [The collector](../collector/README.md) | Install, configure, run and test `miroir-collector` |
+| [MiroirKit](../ios/README.md) | Test the Swift client and regenerate its API fixtures |
 | [Sources](sources/) | One page per source, below |
 
 ## Sources

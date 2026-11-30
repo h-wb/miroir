@@ -1,0 +1,32 @@
+{
+  "analysis": "timeline",
+  "kind": "browser",
+  "next": "WyIyMDI2LTExLTIwVDA2OjA4OjIwKzAxOjAwIiwiYnJvd3Nlcjo0Il0",
+  "timezone": "America/Toronto",
+  "visits": [
+    {
+      "at": "2026-11-20T00:08:20-05:00",
+      "event_id": "browser:5",
+      "site": "billing.example.com",
+      "snippet": [
+        "",
+        "Invoice",
+        " portal"
+      ],
+      "title": "Invoice portal",
+      "url": "https://billing.example.com/invoices"
+    },
+    {
+      "at": "2026-11-20T00:08:20-05:00",
+      "event_id": "browser:4",
+      "site": "billing.example.com",
+      "snippet": [
+        "",
+        "Invoice",
+        " portal"
+      ],
+      "title": "Invoice portal",
+      "url": "https://billing.example.com/invoices"
+    }
+  ]
+}

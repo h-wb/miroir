@@ -1,0 +1,35 @@
+{
+  "analysis": "timeline",
+  "days": [
+    {
+      "browser": {
+        "events": 1
+      },
+      "day": "2026-11-19",
+      "screen": {
+        "events": 1,
+        "frames": 1
+      }
+    },
+    {
+      "browser": {
+        "events": 6
+      },
+      "day": "2026-11-20",
+      "screen": {
+        "events": 4,
+        "frames": 7
+      }
+    },
+    {
+      "day": "2026-11-21",
+      "screen": {
+        "events": 1,
+        "frames": 1
+      }
+    }
+  ],
+  "from": "2026-11-19",
+  "timezone": "America/Toronto",
+  "to": "2026-11-21"
+}
