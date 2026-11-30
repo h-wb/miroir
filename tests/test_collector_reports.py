@@ -203,7 +203,10 @@ class EndpointTests(ReportFixture):
         for headers in ({}, bearer("wrong"), self.browser, bearer(ADMIN)):
             with self.subTest(headers=headers):
                 response = self.client.post(REPORT, json=report(), headers=headers)
-                self.assertEqual(response.status_code, 401)
+                self.assertEqual(
+                    response.status_code,
+                    403 if headers in (self.browser, bearer(ADMIN)) else 401,
+                )
         self.assertFalse(self.stored())
 
     def test_valid_report_is_stored_and_answered_without_a_body(self):
@@ -371,7 +374,10 @@ class RetentionTests(ReportFixture):
         self.send(report())
         old = self.tokens["screen"]
         # Authorised, then the connection is removed, then the report lands.
-        self.assertTrue(self.service.verify_delivery_token("screen", old))
+        self.assertEqual(
+            self.service.credentials.check(old, ("delivery",)).permissions,
+            ("deliver:screen",),
+        )
         self.service.remove_connection("screen")
         self.assertFalse(self.record("screen", report(unreported=9)))
         self.service.create_connection("screenmemory", "screen", {}, {})
@@ -381,7 +387,10 @@ class RetentionTests(ReportFixture):
     def test_a_report_in_flight_across_removal_and_re_creation_is_dropped(self):
         old = self.tokens["screen"]
         # Authorised, removal, re-creation with a new token, then the insert.
-        self.assertTrue(self.service.verify_delivery_token("screen", old))
+        self.assertEqual(
+            self.service.credentials.check(old, ("delivery",)).permissions,
+            ("deliver:screen",),
+        )
         self.service.remove_connection("screen")
         self.service.create_connection("screenmemory", "screen", {}, {})
         self.tokens["screen"] = self.service.create_delivery_token("screen")
@@ -394,9 +403,9 @@ class RetentionTests(ReportFixture):
         self.assertEqual(len(self.stored()), 1)
 
     def test_the_endpoint_refuses_a_report_whose_token_went_away_meanwhile(self):
-        def revoke_first(connection_id, body, token):
+        def revoke_first(connection_id, body, *, credential_id):
             self.service.revoke_delivery_token(connection_id)
-            return recorder(connection_id, body, token)
+            return recorder(connection_id, body, credential_id=credential_id)
 
         recorder = self.service.record_collector_report
         with patch.object(self.service, "record_collector_report", revoke_first):
@@ -560,11 +569,18 @@ class PageTests(ReportFixture):
 
 
 class MetricsDisabledTests(ReportFixture):
-    def test_not_found_without_the_variable(self):
-        for headers in ({}, bearer(ADMIN), bearer(METRICS)):
-            self.assertEqual(
-                self.client.get("/metrics", headers=headers).status_code, 404
-            )
+    def test_store_credential_works_without_the_variable(self):
+        self.assertEqual(self.client.get("/metrics").status_code, 401)
+        self.assertEqual(
+            self.client.get("/metrics", headers=bearer(ADMIN)).status_code, 403
+        )
+        self.assertEqual(
+            self.client.get("/metrics", headers=bearer(METRICS)).status_code, 401
+        )
+        token = self.service.credentials.create("Scraper", ["metrics:read"])["secret"]
+        self.assertEqual(
+            self.client.get("/metrics", headers=bearer(token)).status_code, 200
+        )
 
 
 class MetricsTests(ReportFixture):
@@ -574,12 +590,13 @@ class MetricsTests(ReportFixture):
         self.assertEqual(self.client.get("/metrics").status_code, 401)
         for headers in (bearer("wrong"), bearer(ADMIN), self.screen):
             self.assertEqual(
-                self.client.get("/metrics", headers=headers).status_code, 401
+                self.client.get("/metrics", headers=headers).status_code,
+                401 if headers == bearer("wrong") else 403,
             )
         login = self.client.post("/login", data={"token": ADMIN})
         self.assertEqual(login.status_code, 303)
         self.assertIn(SESSION_COOKIE, self.client.cookies)
-        self.assertEqual(self.client.get("/metrics").status_code, 401)
+        self.assertEqual(self.client.get("/metrics").status_code, 403)
 
     def test_scrape(self):
         received, _ = self.store.register_artifact(
@@ -733,7 +750,7 @@ class MigrationTests(unittest.TestCase):
             }
             self.assertIn(("miroir_id", "connection_id", "received_at"), indexes)
             self.assertEqual(
-                store.delivery_token("test", "screen")["token_hash"], "a" * 64
+                store.delivery_token("test", "screen")["secret_hash"], "a" * 64
             )
             with store.engine.connect() as db:
                 self.assertEqual(

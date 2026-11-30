@@ -7,20 +7,21 @@ the administrator token. `create_app` serves this part alone; `serve` composes
 it with the viewer (`src.cli.compose`).
 """
 
-import hmac
 import json
 import os
 import re
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from src.control.config import ConfigurationConflict, ConfigurationError
+from src.control.credentials import expiry_in_days
 from src.control.operations import OrchestratorUnavailable
 from src.control.reports import (
     INVALID_REPORT,
@@ -32,9 +33,12 @@ from src.control.secrets import SecretKeyError, SecretResolutionError
 from src.control.service import MiroirService
 from src.integrations.validation import InvalidArtifact
 from src.kernel.errors import OperationError
+from src.kernel.models import StrictModel
+from src.kernel.permissions import ADMIN, DELIVER, METRICS_READ, grantable
 from src.web.metrics import render_metrics
 from src.web.navigation import LINKS
 from src.web.shell import Part, Shell
+from src.web.shell.auth import Caller, requires
 
 DEFAULT_MAX_UPLOAD = 512 * 1024 * 1024
 CHUNK = 1024 * 1024
@@ -42,9 +46,6 @@ MULTIPART_SLACK = 1024 * 1024  # form fields and part headers around the file
 MAX_MEDIA_BODY = 1024 * 1024
 MEDIA_POST_PATH = re.compile(
     r"/api/connections/[a-z][a-z0-9_]{0,23}/media/(uploads|confirm)"
-)
-DELIVERY_POST_PATH = re.compile(
-    r"/api/connections/[a-z][a-z0-9_]{0,23}/(receive|report)"
 )
 METRICS_CONTENT_TYPE = "text/plain; version=0.0.4"
 METRICS_TOKEN_REUSED = (
@@ -120,34 +121,27 @@ def create_app(
 ) -> FastAPI:
     """The admin part alone in a shell of its own: no viewer routes or links.
 
-    `metrics_token` enables `/metrics` for a scraper that holds only it.
+    `metrics_token` is the built-in scraper credential, if configured.
     """
-    shell = Shell(token)
-    mount_admin(shell, service, max_upload_bytes, metrics_token)
+    if metrics_token is not None and metrics_token == token:
+        raise ValueError(METRICS_TOKEN_REUSED)
+    shell = Shell(token, credentials=service.credentials, metrics_token=metrics_token)
+    mount_admin(shell, service, max_upload_bytes)
     return shell.finish()
 
 
-def _public(request: Request) -> bool:
-    """Requests that pass without the admin's login. /metrics checks its own
-    token and never accepts the admin's; the delivery routes authenticate their
-    connection-scoped bearer before reading bytes."""
-    if request.url.path in ("/healthz", "/metrics"):
-        return True
-    return request.method == "POST" and bool(
-        DELIVERY_POST_PATH.fullmatch(request.url.path)
-        or MEDIA_POST_PATH.fullmatch(request.url.path)
-    )
+class CredentialInput(StrictModel):
+    name: str
+    permissions: list[str]
+    expires_at: str | None = None
 
 
 def mount_admin(
     shell: Shell,
     service: MiroirService,
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD,
-    metrics_token: str | None = None,
 ) -> None:
     """Mount the control plane's API and pages into the shell."""
-    if metrics_token is not None and shell.accepts(metrics_token):
-        raise ValueError(METRICS_TOKEN_REUSED)
     app = shell.app
     page = shell.page
     templates = shell.templates
@@ -155,7 +149,6 @@ def mount_admin(
         Part(
             templates=TEMPLATES_DIR,
             links=lambda: LINKS,
-            public=_public,
             notices=NOTICES,
         )
     )
@@ -240,31 +233,120 @@ def mount_admin(
     def healthz() -> dict:
         return {"ok": True}
 
-    @app.get("/api/overview")
+    class NotAccepting(Exception):
+        pass
+
+    @app.exception_handler(NotAccepting)
+    async def not_accepting(request: Request, error: Exception) -> Response:
+        # As a wrong token: a sender learns nothing of the connection.
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+
+    def accepting_files(connection_id: str) -> None:
+        if not service.accepts_delivery(connection_id):
+            raise NotAccepting
+
+    admin = APIRouter(dependencies=[requires(ADMIN)])
+    # The permission first: a sender without it learns nothing of the connection.
+    delivery = APIRouter(dependencies=[requires(DELIVER), Depends(accepting_files)])
+
+    def credentials_page(request: Request, secret: str | None = None) -> HTMLResponse:
+        now = datetime.now(timezone.utc)
+        records = service.credentials.records()
+        for record in records:
+            expiry = record["expires_at"]
+            record["active"] = not record["revoked_at"] and (
+                expiry is None or datetime.fromisoformat(expiry) > now
+            )
+        response = page(
+            request,
+            "credentials.html",
+            credentials=records,
+            secret=secret,
+            permissions=grantable(),
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @admin.get("/credentials", response_class=HTMLResponse)
+    def show_credentials(request: Request) -> HTMLResponse:
+        return credentials_page(request)
+
+    @admin.post("/credentials", response_class=HTMLResponse)
+    def create_page_credential(
+        request: Request,
+        name: str = Form(),
+        permissions: Annotated[list[str] | None, Form()] = None,
+        expires_days: str = Form(""),
+    ) -> HTMLResponse:
+        try:
+            days = int(expires_days) if expires_days.strip() else None
+        except ValueError:
+            raise OperationError(
+                "Credential expiry must be a whole number of days"
+            ) from None
+        created = service.credentials.create(
+            name, permissions or [], expiry_in_days(days)
+        )
+        return credentials_page(request, secret=created["secret"])
+
+    @admin.post("/credentials/{id}/revoke")
+    def revoke_page_credential(caller: Caller, id: str) -> Response:
+        service.credentials.revoke(id)
+        target = "/login" if caller.id == id else "/credentials"
+        return RedirectResponse(target, status_code=303)
+
+    @admin.get("/api/credentials")
+    def list_credentials() -> list[dict]:
+        return service.credentials.records()
+
+    @admin.post("/api/credentials", status_code=201)
+    def create_credential(payload: CredentialInput) -> JSONResponse:
+        try:
+            expires_at = (
+                datetime.fromisoformat(payload.expires_at)
+                if payload.expires_at is not None
+                else None
+            )
+        except ValueError:
+            raise OperationError(
+                "Credential expiry must be an ISO 8601 date and time"
+            ) from None
+        return JSONResponse(
+            service.credentials.create(payload.name, payload.permissions, expires_at),
+            status_code=201,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @admin.post("/api/credentials/{id}/revoke", status_code=204)
+    def revoke_credential(id: str) -> Response:
+        service.credentials.revoke(id)
+        return Response(status_code=204)
+
+    @admin.get("/api/overview")
     def api_overview() -> dict:
         return service.overview()
 
-    @app.get("/api/connections/{connection_id}")
+    @admin.get("/api/connections/{connection_id}")
     def api_connection(connection_id: str) -> dict:
         return service.connection(connection_id)
 
-    @app.post("/api/connections/{connection_id}/sync", status_code=202)
+    @admin.post("/api/connections/{connection_id}/sync", status_code=202)
     def api_sync(connection_id: str) -> dict:
         return {"operation_id": service.request_sync(connection_id)}
 
-    @app.get("/api/packages")
+    @admin.get("/api/packages")
     def api_packages() -> list:
         return service.packages()
 
-    @app.get("/api/analyses")
+    @admin.get("/api/analyses")
     def api_analyses() -> list:
         return service.analyses()
 
-    @app.get("/api/analyses/{analysis_id}")
+    @admin.get("/api/analyses/{analysis_id}")
     def api_analysis(analysis_id: str) -> dict:
         return service.analysis(analysis_id)
 
-    @app.post("/api/analyses", status_code=201)
+    @admin.post("/api/analyses", status_code=201)
     async def api_create_analysis(request: Request) -> dict:
         body = await json_body(request)
         if not isinstance(body, dict) or not isinstance(body.get("inputs"), dict):
@@ -278,7 +360,7 @@ def mount_admin(
         )
         return {"id": analysis_id}
 
-    @app.put("/api/analyses/{analysis_id}")
+    @admin.put("/api/analyses/{analysis_id}")
     async def api_update_analysis(request: Request, analysis_id: str) -> dict:
         values = await json_body(request)
         allowed = {"timezone", "parameters", "inputs", "dashboards"}
@@ -289,7 +371,7 @@ def mount_admin(
         )
         return {"saved": True}
 
-    @app.post("/api/analyses/{analysis_id}/models", status_code=202)
+    @admin.post("/api/analyses/{analysis_id}/models", status_code=202)
     def api_models(analysis_id: str, full_refresh: bool = False) -> dict:
         return {
             "operation_id": service.request_models(
@@ -297,14 +379,14 @@ def mount_admin(
             )
         }
 
-    @app.delete("/api/analyses/{analysis_id}", status_code=204)
+    @admin.delete("/api/analyses/{analysis_id}", status_code=204)
     def api_remove_analysis(request: Request, analysis_id: str) -> Response:
         service.remove_analysis(
             analysis_id, request.headers.get("if-match", "").strip('"')
         )
         return Response(status_code=204)
 
-    @app.post("/api/connections/{connection_id}/artifacts")
+    @admin.post("/api/connections/{connection_id}/artifacts")
     async def api_upload(
         request: Request,
         connection_id: str,
@@ -338,17 +420,8 @@ def mount_admin(
         )
         return JSONResponse(result, status_code=201 if result["new"] else 200)
 
-    def bearer_token(request: Request) -> str:
-        header = request.headers.get("authorization", "")
-        return header[7:].strip() if header.lower().startswith("bearer ") else ""
-
-    def delivery_authorized(request: Request, connection_id: str) -> bool:
-        return service.verify_delivery_token(connection_id, bearer_token(request))
-
-    @app.post("/api/connections/{connection_id}/receive")
+    @delivery.post("/api/connections/{connection_id}/receive")
     async def receive(request: Request, connection_id: str) -> JSONResponse:
-        if not delivery_authorized(request, connection_id):
-            return JSONResponse({"error": "unauthorized"}, status_code=401)
         path = await save_stream(request.stream(), staging)
         try:
             result = await run_in_threadpool(
@@ -374,8 +447,6 @@ def mount_admin(
         connection_id: str,
         operation: Callable[[str, str, object], list[dict[str, Any]]],
     ) -> Response:
-        if not delivery_authorized(request, connection_id):
-            return JSONResponse({"error": "unauthorized"}, status_code=401)
         body = bytearray()
         async for chunk in request.stream():
             if len(body) + len(chunk) > MAX_MEDIA_BODY:
@@ -396,21 +467,19 @@ def mount_admin(
         )
         return Response(json.dumps({"objects": results}), media_type="application/json")
 
-    @app.post("/api/connections/{connection_id}/media/uploads")
+    @delivery.post("/api/connections/{connection_id}/media/uploads")
     async def media_uploads(request: Request, connection_id: str) -> Response:
         return await deliver_media(
             request, connection_id, service.request_media_uploads
         )
 
-    @app.post("/api/connections/{connection_id}/media/confirm")
+    @delivery.post("/api/connections/{connection_id}/media/confirm")
     async def media_confirm(request: Request, connection_id: str) -> Response:
         return await deliver_media(request, connection_id, service.confirm_media)
 
-    @app.post("/api/connections/{connection_id}/report", status_code=204)
-    async def report(request: Request, connection_id: str) -> Response:
+    @delivery.post("/api/connections/{connection_id}/report", status_code=204)
+    async def report(request: Request, connection_id: str, caller: Caller) -> Response:
         """A collector's account of one run (decision 039): stored, never answered."""
-        if not delivery_authorized(request, connection_id):
-            return JSONResponse({"error": "unauthorized"}, status_code=401)
         body = bytearray()
         async for chunk in request.stream():
             if len(body) + len(chunk) > MAX_REPORT_BYTES:
@@ -424,27 +493,21 @@ def mount_admin(
             service.record_collector_report,
             connection_id,
             parsed,
-            bearer_token(request),
+            credential_id=caller.id,
         )
         if not stored:
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         return Response(status_code=204)
 
-    @app.get("/metrics")
-    def metrics(request: Request) -> Response:
-        if not metrics_token:
-            return Response(status_code=404)
-        if not hmac.compare_digest(
-            bearer_token(request).encode(), metrics_token.encode()
-        ):
-            return JSONResponse({"error": "unauthorized"}, status_code=401)
+    @app.get("/metrics", dependencies=[requires(METRICS_READ)])
+    def metrics() -> Response:
         # Set as is: Starlette would append a charset to a text media type.
         return Response(
             render_metrics(service.deliveries()),
             headers={"Content-Type": METRICS_CONTENT_TYPE},
         )
 
-    @app.post("/api/connections/{connection_id}/delivery-token", status_code=201)
+    @admin.post("/api/connections/{connection_id}/delivery-token", status_code=201)
     def create_delivery_token(connection_id: str) -> JSONResponse:
         return JSONResponse(
             {"token": service.create_delivery_token(connection_id)},
@@ -452,12 +515,12 @@ def mount_admin(
             headers={"Cache-Control": "no-store"},
         )
 
-    @app.delete("/api/connections/{connection_id}/delivery-token", status_code=204)
+    @admin.delete("/api/connections/{connection_id}/delivery-token", status_code=204)
     def revoke_delivery_token(connection_id: str) -> Response:
         service.revoke_delivery_token(connection_id)
         return Response(status_code=204)
 
-    @app.post(
+    @admin.post(
         "/api/connections/{connection_id}/artifacts/{artifact_id}/import",
         status_code=202,
     )
@@ -466,11 +529,11 @@ def mount_admin(
             "operation_id": service.request_import(connection_id, artifact_id, replay)
         }
 
-    @app.get("/api/integrations")
+    @admin.get("/api/integrations")
     def api_integrations() -> list:
         return service.integrations()
 
-    @app.post("/api/connections", status_code=201)
+    @admin.post("/api/connections", status_code=201)
     async def api_create_connection(request: Request) -> dict:
         """Body: {"integration", "id", "settings": {...}, "credentials": {name: value}}."""
         body = await json_body(request)
@@ -487,7 +550,7 @@ def mount_admin(
         check = await run_in_threadpool(service.check_connection, connection_id)
         return {"id": connection_id, "check": check}
 
-    @app.put("/api/connections/{connection_id}/settings")
+    @admin.put("/api/connections/{connection_id}/settings")
     async def api_save_connection_settings(
         request: Request, connection_id: str
     ) -> dict:
@@ -500,7 +563,7 @@ def mount_admin(
         check = await run_in_threadpool(service.check_connection, connection_id)
         return {"saved": True, "check": check}
 
-    @app.put("/api/connections/{connection_id}/resources")
+    @admin.put("/api/connections/{connection_id}/resources")
     async def api_save_connection_resources(
         request: Request, connection_id: str
     ) -> dict:
@@ -514,12 +577,12 @@ def mount_admin(
         )
         return {"saved": True}
 
-    @app.post("/api/connections/{connection_id}/prepare")
+    @admin.post("/api/connections/{connection_id}/prepare")
     def api_prepare_connection(connection_id: str) -> dict:
         service.prepare_connection(connection_id)
         return {"ready": True}
 
-    @app.put("/api/connections/{connection_id}/credentials/{name}", status_code=204)
+    @admin.put("/api/connections/{connection_id}/credentials/{name}", status_code=204)
     async def api_set_credential(
         request: Request, connection_id: str, name: str
     ) -> Response:
@@ -531,37 +594,37 @@ def mount_admin(
         service.set_credential(connection_id, name, value)
         return Response(status_code=204)
 
-    @app.post("/api/connections/{connection_id}/check")
+    @admin.post("/api/connections/{connection_id}/check")
     def api_check(connection_id: str) -> dict:
         return service.check_connection(connection_id)
 
-    @app.delete("/api/connections/{connection_id}", status_code=204)
+    @admin.delete("/api/connections/{connection_id}", status_code=204)
     def api_remove(connection_id: str) -> Response:
         service.remove_connection(connection_id)
         return Response(status_code=204)
 
-    @app.post("/api/refresh")
+    @admin.post("/api/refresh")
     def api_refresh() -> list:
         return service.refresh()
 
-    @app.get("/api/deployments/plan")
+    @admin.get("/api/deployments/plan")
     def api_deployments_plan() -> list:
         return service.deployments_plan()
 
-    @app.post("/api/deployments/apply")
+    @admin.post("/api/deployments/apply")
     def api_deployments_apply() -> list:
         return service.deployments_apply()
 
-    @app.post("/deployments/apply")
+    @admin.post("/deployments/apply")
     def apply_deployments() -> Response:
         service.deployments_apply()
         return RedirectResponse("/?notice=applied", status_code=303)
 
-    @app.get("/api/config")
+    @admin.get("/api/config")
     def api_config() -> dict:
         return service.configuration()
 
-    @app.put("/api/config")
+    @admin.put("/api/config")
     async def api_save_config(request: Request) -> dict:
         expected = request.headers.get("if-match", "").strip('"')
         if not expected:
@@ -580,16 +643,16 @@ def mount_admin(
     from src.web.analyses import analysis_pages
     from src.web.connections import connection_pages
 
-    app.include_router(connection_pages(service, page))
-    app.include_router(analysis_pages(service, page))
+    app.include_router(connection_pages(service, page), dependencies=[requires(ADMIN)])
+    app.include_router(analysis_pages(service, page), dependencies=[requires(ADMIN)])
 
-    @app.get("/", response_class=HTMLResponse)
+    @admin.get("/", response_class=HTMLResponse)
     def overview(request: Request) -> HTMLResponse:
         data = service.overview()
         refresh = any(_in_flight(c["status"]) for c in data["connections"])
         return page(request, "overview.html", overview=data, refresh=refresh)
 
-    @app.get("/connections/{connection_id}", response_class=HTMLResponse)
+    @admin.get("/connections/{connection_id}", response_class=HTMLResponse)
     def connection(request: Request, connection_id: str) -> HTMLResponse:
         data = service.connection(connection_id)
         return page(
@@ -605,12 +668,12 @@ def mount_admin(
             f"/connections/{connection_id}?notice={notice}", status_code=303
         )
 
-    @app.post("/connections/{connection_id}/sync")
+    @admin.post("/connections/{connection_id}/sync")
     def sync(connection_id: str) -> Response:
         service.request_sync(connection_id)
         return back(connection_id, "sync_requested")
 
-    @app.post("/connections/{connection_id}/upload")
+    @admin.post("/connections/{connection_id}/upload")
     async def upload(
         request: Request,
         connection_id: str,
@@ -639,7 +702,7 @@ def mount_admin(
             return back(connection_id, "import_requested")
         return back(connection_id, "submitted" if result["new"] else "duplicate")
 
-    @app.post("/connections/{connection_id}/artifacts/{artifact_id}/import")
+    @admin.post("/connections/{connection_id}/artifacts/{artifact_id}/import")
     def import_(
         connection_id: str, artifact_id: str, replay: bool = Form(False)
     ) -> Response:
@@ -651,11 +714,11 @@ def mount_admin(
             return back(connection_id, "already_imported")
         return back(connection_id, "import_requested")
 
-    @app.get("/config", response_class=HTMLResponse)
+    @admin.get("/config", response_class=HTMLResponse)
     def config_form(request: Request) -> HTMLResponse:
         return page(request, "config.html", config=service.configuration(), error=None)
 
-    @app.post("/config", response_model=None)
+    @admin.post("/config", response_model=None)
     def save_config(
         request: Request, text: str = Form(), file_revision: str = Form()
     ) -> Response:
@@ -678,6 +741,9 @@ def mount_admin(
                 status_code=409 if isinstance(error, ConfigurationConflict) else 400,
             )
         return RedirectResponse("/config?notice=saved", status_code=303)
+
+    app.include_router(admin)
+    app.include_router(delivery)
 
 
 def _in_flight(status: dict) -> bool:

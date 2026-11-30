@@ -97,6 +97,7 @@ class StaticFileTests(WebFixture):
             ("viewer/conversations-core.js", "javascript"),
             ("viewer/timeline.js", "javascript"),
             ("viewer/timeline-core.js", "javascript"),
+            ("viewer/auth-fetch.js", "javascript"),
         ):
             with self.subTest(name=name):
                 response = self.client.get(f"/static/{name}")

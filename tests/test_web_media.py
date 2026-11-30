@@ -87,7 +87,7 @@ class WebMediaTests(unittest.TestCase):
             confirm.json(), {"objects": [{"key": "dir/a.jpg", "status": "stored"}]}
         )
         self.assertEqual(self.client.get(VIEW).status_code, 303)
-        self.assertEqual(self.client.get(VIEW, headers=self.screen).status_code, 303)
+        self.assertEqual(self.client.get(VIEW, headers=self.screen).status_code, 403)
         self.assertEqual(
             self.client.post("/login", data={"token": ADMIN}).status_code, 303
         )
@@ -103,7 +103,7 @@ class WebMediaTests(unittest.TestCase):
         for url in (UPLOAD, CONFIRM):
             for headers in ({}, self.browser, bearer(ADMIN)):
                 response = self.client.post(url, content=oversized, headers=headers)
-                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.status_code, 403 if headers else 401)
 
     def test_storage_failure_is_a_refusal_and_stops_the_batch(self):
         body = {
@@ -326,8 +326,9 @@ class WebMediaBytesTests(WebMediaTests):
         for size in ("360", "1280", "original"):
             for headers in ({}, self.screen):
                 response = self.client.get(f"{VIEW}?size={size}", headers=headers)
-                self.assertEqual(response.status_code, 303)
-                self.assertEqual(response.headers["location"], "/login")
+                self.assertEqual(response.status_code, 403 if headers else 303)
+                if not headers:
+                    self.assertEqual(response.headers["location"], "/login")
         self.assertEqual(self.objects.gets, [])
 
     def test_logging_out_clears_the_browsers_cache(self):

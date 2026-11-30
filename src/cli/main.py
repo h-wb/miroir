@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.control.config import ConfigurationError, load_miroir
 from src.integrations.registry import INTEGRATIONS
+from src.kernel.permissions import grantable
 
 if TYPE_CHECKING:
     from src.control.config import ResolvedMiroir
@@ -120,6 +121,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     credential.add_argument("connection")
     credential.add_argument("name")
+    credentials = commands.add_parser(
+        "credentials", help="Manage Miroir access credentials"
+    )
+    actions = credentials.add_subparsers(dest="credential_action", required=True)
+    actions.add_parser("list", help="List credentials without secrets")
+    create = actions.add_parser(
+        "create", help="Create a token and print its secret once"
+    )
+    create.add_argument("--name", required=True)
+    create.add_argument(
+        "--permission",
+        action="append",
+        required=True,
+        help="One of: " + ", ".join(p.name for p in grantable()),
+    )
+    create.add_argument("--expires-days", type=int)
+    revoke = actions.add_parser("revoke", help="Revoke a credential")
+    revoke.add_argument("id")
     check = commands.add_parser(
         "check", help="Test a connection's settings and credentials"
     )
@@ -192,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     for command in (
         *commands_with_store,
         credential,
+        credentials,
         check,
         rotate,
         deployments,
@@ -273,6 +293,8 @@ def _operate(args: argparse.Namespace, miroir: Any) -> int:
         Path(".miroir").mkdir(exist_ok=True)
     store = MetadataStore(args.metadata)
     try:
+        if args.command == "credentials":
+            return _access_credentials(args, store)
         secrets = _secret_store(store)
         if args.command == "serve":
             return _serve(args, miroir, store, secrets)
@@ -393,6 +415,31 @@ def _orchestrate(
         if args.action == "plan":
             return _print(service.deployments_plan())
         return _print({"applied": service.deployments_apply()})
+    except (ConfigurationError, OperationError) as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+
+def _access_credentials(args: argparse.Namespace, store: Any) -> int:
+    from src.control.credentials import expiry_in_days
+    from src.control.service import InlineExecutor, MiroirService
+    from src.kernel.errors import OperationError
+
+    store.migrate()
+    service = MiroirService(
+        args.config, store, Path(DEFAULT_ARTIFACTS), InlineExecutor(print)
+    )
+    try:
+        if args.credential_action == "list":
+            return _print(service.credentials.records())
+        if args.credential_action == "create":
+            return _print(
+                service.credentials.create(
+                    args.name, args.permission, expiry_in_days(args.expires_days)
+                )
+            )
+        service.credentials.revoke(args.id)
+        return _print({"revoked": args.id})
     except (ConfigurationError, OperationError) as error:
         print(str(error), file=sys.stderr)
         return 1

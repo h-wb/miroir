@@ -37,7 +37,7 @@ amendment under it. Older entries say "workspace" (renamed Miroir by 014) and
 | | [014 amendment — The repository, distribution and CLI are named miroir](#014-amendment--the-repository-distribution-and-cli-are-named-miroir) | Accepted |
 | [015](#015--the-metadata-store-gets-its-own-postgres-not-metabases) | The metadata store gets its own Postgres, not Metabase's | Accepted |
 | [016](#016--execution-settings-live-in-the-configuration-not-the-writers-environment) | Execution settings live in the configuration, not the writer's environment | Accepted; fallbacks superseded by 029 |
-| [017](#017--file-delivery-is-independent-of-parsing-connection-scoped-receive-tokens) | File delivery is independent of parsing; connection-scoped receive tokens | Accepted |
+| [017](#017--file-delivery-is-independent-of-parsing-connection-scoped-receive-tokens) | File delivery is independent of parsing; connection-scoped receive tokens | Accepted; where the tokens are stored revised by [Credentials and permissions](../decisions/2026-11-29-credentials.md) |
 | [018](#018--delivery-aware-onboarding-connection-activity-and-settings-have-separate-homes) | Delivery-aware onboarding; connection activity and settings have separate homes | Accepted |
 | [019](#019--analysis-follows-a-connections-binding-source-local-builds-are-independent) | Analysis follows a connection's binding; source-local builds are independent | Superseded in part by 022 |
 | [020](#020--migrate-connectors-through-explicit-capabilities-and-owned-lifecycle-hooks) | Migrate connectors through explicit capabilities and owned lifecycle hooks | Accepted |

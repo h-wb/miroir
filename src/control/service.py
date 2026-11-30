@@ -7,9 +7,7 @@ can run in-process, in a subprocess, or (later) as a Prefect flow run.
 """
 
 import hashlib
-import hmac
 import logging
-import secrets as random_secrets
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
@@ -20,6 +18,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from src.control.config import (
+    ConfigurationError,
     ResolvedAnalysis,
     ResolvedConnection,
     ResolvedMiroir,
@@ -27,6 +26,7 @@ from src.control.config import (
     load_miroir,
     save_miroir,
 )
+from src.control.credentials import DELIVERY_PREFIX, Credentials, digest, new_secret
 from src.control.operations import ArtifactOrigin, ConnectionBusy, MetadataStore
 from src.control.secrets import SecretResolutionError, SecretStore, make_resolver
 from src.kernel.errors import OperationError
@@ -109,6 +109,11 @@ class MiroirService:
     # then also the executor; without it, requests run as local subprocesses.
     orchestrator: Orchestrator | None = None
     object_store: ObjectStore | None = None
+    # Logins kept in the store: tokens, sessions and delivery tokens.
+    credentials: Credentials = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        self.credentials = Credentials(self.store, self.config_path)
 
     def resolver(self) -> Callable[[ResolvedConnection], dict[str, str]]:
         return make_resolver(self.secrets)
@@ -611,7 +616,7 @@ class MiroirService:
         )
         return {
             "enabled": stored is not None,
-            "updated_at": stored["updated_at"].isoformat() if stored else None,
+            "updated_at": stored["created_at"].isoformat() if stored else None,
             "last_received_at": self.store.last_artifact_received(
                 miroir.id, connection_id
             )
@@ -621,7 +626,12 @@ class MiroirService:
         }
 
     def record_collector_report(
-        self, connection_id: str, report: dict[str, Any], token: str
+        self,
+        connection_id: str,
+        report: dict[str, Any],
+        token: str | None = None,
+        *,
+        credential_id: str | None = None,
     ) -> bool:
         """Store a collector's report, already validated (`src.control.reports`).
 
@@ -636,8 +646,9 @@ class MiroirService:
         return self.store.record_collector_report(
             miroir.id,
             connection_id,
-            hashlib.sha256(token.encode()).hexdigest(),
+            hashlib.sha256(token.encode()).hexdigest() if token is not None else None,
             report,
+            credential_id=credential_id,
         )
 
     def deliveries(self) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -653,10 +664,8 @@ class MiroirService:
         if not connection.integration.accepts_files:
             raise OperationError("Integration does not accept files")
         self.prepare_connection(connection_id)
-        token = random_secrets.token_urlsafe(32)
-        self.store.set_delivery_token(
-            miroir.id, connection_id, hashlib.sha256(token.encode()).hexdigest()
-        )
+        token = new_secret(DELIVERY_PREFIX)
+        self.store.set_delivery_token(miroir.id, connection_id, digest(token))
         return token
 
     def revoke_delivery_token(self, connection_id: str) -> None:
@@ -664,20 +673,12 @@ class MiroirService:
         self._connection(miroir, connection_id)
         self.store.revoke_delivery_token(miroir.id, connection_id)
 
-    def verify_delivery_token(self, connection_id: str, token: str) -> bool:
-        if not token:
-            return False
-        miroir = self.miroir()
+    def accepts_delivery(self, connection_id: str) -> bool:
         try:
-            connection = self._connection(miroir, connection_id)
-        except OperationError:
+            connection = self._connection(self.miroir(), connection_id)
+        except (ConfigurationError, OperationError):
             return False
-        if not connection.integration.accepts_files:
-            return False
-        stored = self.store.delivery_token(miroir.id, connection_id)
-        return stored is not None and hmac.compare_digest(
-            stored["token_hash"], hashlib.sha256(token.encode()).hexdigest()
-        )
+        return connection.integration.accepts_files
 
     def request_import(
         self,

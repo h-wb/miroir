@@ -106,7 +106,7 @@ described in [Media](media.md).
 
 | Variable | For |
 | --- | --- |
-| `MIROIR_API_TOKEN` | The administrator's token, for the interface and the API. `serve` needs it |
+| `MIROIR_API_TOKEN` | The administrator's token, for the interface and the API, and the key access tokens are signed with ([logins](api.md#logins)). `serve` and `view` need it |
 | `MIROIR_SECRET_KEY` | The master key that encrypts stored credentials; `"<new>,<old>"` during a rotation. Not needed to receive files when no credential must be decrypted |
 | `MIROIR_METADATA_URL`, or `MIROIR_METADATA__HOST`, `__USERNAME`, `__PASSWORD`, `__PORT`, `__DATABASE` | The metadata store. The URL wins; otherwise it is composed from the parts (port 5432 and the username as database by default) with the psycopg2 driver |
 | `MIROIR_ARTIFACT_DIR` | Where artifacts are kept (default `.miroir/artifacts`) |
@@ -114,7 +114,7 @@ described in [Media](media.md).
 | `DESTINATION__POSTGRES__CREDENTIALS__*` | The warehouse, for flow runs and dbt |
 | `MIROIR_MEDIA_ACCESS_KEY_ID`, `MIROIR_MEDIA_SECRET_ACCESS_KEY` | The bucket key, on the server and in derive runs (the media deployment's); required by the server when `media` is set |
 | `MIROIR_TIMELINE_DATABASE_URL`, or `MIROIR_TIMELINE_DATABASE__*` | The timeline's read-only access to the warehouse ([Timeline](timeline.md)) |
-| `MIROIR_METRICS_TOKEN` | Turns on `/metrics`; must differ from the API token ([observability](../observability.md)) |
+| `MIROIR_METRICS_TOKEN` | Turns on `/metrics`, as a credential with `metrics:read` alone; must differ from the API token ([observability](../observability.md)) |
 | `FORWARDED_ALLOW_IPS` | Uvicorn's trusted proxies, so receiving URLs use HTTPS and cookies are Secure behind a TLS proxy |
 
 Installation secrets (the master key, database roles, Prefect and Metabase

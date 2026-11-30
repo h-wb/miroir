@@ -22,16 +22,16 @@ towards its parts, one step at a time, and this page says where it is now.
 
 | Part | Its job | It must not |
 |---|---|---|
-| `src/kernel/` | The shared vocabulary: `models.py` (`StrictModel`, `Identifier`, `DatabaseIdentifier`, `SecretKey`) and `errors.py` (`OperationError`, the product error the interface and the CLI show, and its bases `Unavailable` and `Timeout`) | Import anything but the standard library and pydantic |
+| `src/kernel/` | The shared vocabulary: `models.py` (`StrictModel`, `Identifier`, `DatabaseIdentifier`, `SecretKey`) `errors.py` (`OperationError`, the product error the interface and the CLI show, and its bases `Unavailable` and `Timeout`) and `permissions.py`, the catalogue of permissions a credential can hold | Import anything but the standard library and pydantic |
 | `src/integrations/` (connectors) | Know one source: what it can read (a fetch, file formats) and how to turn it into tables | Know how a file arrived, when anything runs, or where it is stored |
 | `src/analyses/` | Catalog of analysis packages (dbt models and dashboards) and the inputs they need; what the viewer shows of them, as data (`views.py`: `Withhold`, where rows hide their files; `Lane`, each source of the timeline's `events`, with the plugin names the viewer implements; the tables' contract version) | Load data |
 | `src/media/` | The files rows point at: the object store and its S3 client, names, upload and view links, the `media` section, media kinds and profiles, the derive queue's tables and repository, the derive run and its decoder | Have routes, or know about HTTP, the scheduler, the viewer or the connector registry |
-| `src/control/` | Configuration, receiving and storing files, opening a connection's inputs, running and recording loads, secrets | Know about HTTP, the command line or the scheduler |
+| `src/control/` | Configuration, receiving and storing files, opening a connection's inputs, running and recording loads, secrets, and the logins kept in the store (`credentials.py`) | Know about HTTP, the command line or the scheduler |
 | `src/viewer/` | Reading the warehouse and showing it (decision 040): the reader and its read-only sessions, the timeline's API, Day view, search and conversation pages, the `/media` view route and its withheld check, their templates and static files, and `ViewerSettings`, what it reads of the installation | Import the control plane, web, the connectors, dlt, prefect, Pillow or boto3, or read the configuration file |
 | `src/flows/` | The flow entry points the scheduler runs | Hold product logic; they call control |
 | `src/adapters/` | Talk to the scheduler (Prefect): plan and apply deployments, submit, observe | Decide what a load is |
 | `src/web/`, `src/cli/` | Transport and presentation; both call the same control services. `src/web/app.py` is the control plane's admin part (its API and pages); `src/cli/compose.py` (`serve`) and `src/cli/view.py` (`view`) are the web server's composition roots | Contain logic of their own; web never imports the viewer |
-| `src/web/shell/` (the web shell) | One HTTP surface both the admin part and the viewer mount: the token and session checks, `/login` and `/logout`, the security headers with a content security policy per mounted part, `/static/`, the template loader with `base.html`, `login.html` and `error.html`, and the header's navigation, to which each part adds its links | Import anything of Miroir but the kernel |
+| `src/web/shell/` (the web shell) | One HTTP surface both the admin part and the viewer mount: who is asking and what they may open (`auth.py`: one small check per way of logging in, the access tokens, `requires` for a route and `Caller` for a handler), `/login`, `/logout` and `/auth/refresh`, the security headers with a content security policy per mounted part, `/static/`, the template loader with `base.html`, `login.html` and `error.html`, and the header's navigation, to which each part adds its links | Import anything of Miroir but the kernel |
 | `collector/` (`miroir-collector`) | On a personal machine: read a local source, withhold secrets, deliver to a receiving URL, remember what was acknowledged | Parse or load anything, or import any server code |
 
 ## Who may import whom
@@ -145,10 +145,19 @@ Both headers carry the same links: the admin pages' are data in
 `src/web/navigation.py`, which `view` mounts without the admin part; the
 viewer's are declared in `src/viewer/navigation.py`, which needs no reader:
 `view` asks it over its settings, `serve --without-viewer` over the
-configuration alone. Both answer `/login` and `/logout`; the session cookie is
-an HMAC of the same token, so a login on one is a login on both. `serve`'s login
-lands on `/`, `view`'s on `/timeline` when it is reached directly. Behind the
-gateway `/login` is `serve`'s, so a login lands on `/`.
+configuration alone. Both answer `/login` and `/logout`. Credentials and
+sessions are in the metadata store, so only `serve` checks them; it signs
+ten-minute access tokens with a key derived from `MIROIR_API_TOKEN`, which `view`
+verifies without the store, so a login on one is a login on both
+([Credentials and permissions](decisions/2026-11-29-credentials.md)). The
+shell owns the tokens, cookies and permission checks (`src/web/shell/auth.py`);
+the control plane hands `serve`'s shell its credential store
+(`src/control/credentials.py`), and `view`'s shell gets none. What each
+permission is and opens is the kernel's catalogue (`src/kernel/permissions.py`):
+a route requires one of its entries, never a string, and a header link names the
+one it takes, so a caller sees only the links they may follow. `serve`'s login lands on `/`, `view`'s on `/timeline` when it is
+reached directly. Behind the gateway `/login` and `/auth/refresh` are `serve`'s,
+so a login lands on `/`.
 
 The paths each process answers, for the gateway's routes. A prefix is itself
 and every path below it (`/timeline` and `/timeline/2026-11-20`, not

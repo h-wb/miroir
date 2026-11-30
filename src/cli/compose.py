@@ -20,8 +20,9 @@ from src.analyses.views import LANES
 from src.control.config import ConfigurationError, ResolvedMiroir
 from src.control.service import MiroirService
 from src.kernel.errors import OperationError
+from src.kernel.permissions import TIMELINE_READ
 from src.viewer import navigation
-from src.web.app import DEFAULT_MAX_UPLOAD, mount_admin
+from src.web.app import DEFAULT_MAX_UPLOAD, METRICS_TOKEN_REUSED, mount_admin
 from src.web.shell import Link, Part, Shell
 
 if TYPE_CHECKING:
@@ -49,8 +50,10 @@ def web_app(
     # its navigation.
     from src.cli.view import mount_viewer, viewer_settings
 
-    shell = Shell(token)
-    mount_admin(shell, service, max_upload_bytes, metrics_token)
+    if metrics_token is not None and metrics_token == token:
+        raise ValueError(METRICS_TOKEN_REUSED)
+    shell = Shell(token, credentials=service.credentials, metrics_token=metrics_token)
+    mount_admin(shell, service, max_upload_bytes)
     if viewer is None:
         viewer = viewer_settings(timeline, service.miroir, lambda: service.object_store)
     mount_viewer(shell, viewer)
@@ -66,8 +69,10 @@ def admin_app(
 ) -> FastAPI:
     """What `serve --without-viewer` serves: the shell with the admin part
     alone, its header linking the viewer's pages that `view` serves."""
-    shell = Shell(token)
-    mount_admin(shell, service, max_upload_bytes, metrics_token)
+    if metrics_token is not None and metrics_token == token:
+        raise ValueError(METRICS_TOKEN_REUSED)
+    shell = Shell(token, credentials=service.credentials, metrics_token=metrics_token)
+    mount_admin(shell, service, max_upload_bytes)
     shell.mount(Part(links=viewer_links(service.miroir)))
     return shell.finish()
 
@@ -86,6 +91,6 @@ def viewer_links(miroir: Callable[[], ResolvedMiroir]) -> Callable[[], list[Link
         if first is None:
             return []
         found = navigation.links(first.inputs, LANES[first.package.id])
-        return [Link(href, label) for href, label in found]
+        return [Link(href, label, TIMELINE_READ) for href, label in found]
 
     return links

@@ -18,7 +18,7 @@
   <strong>Miroir</strong>
   {% if not anonymous %}
   {# Each mounted part's links, asked only when a header is drawn. #}
-  {% for link in navigation() %}
+  {% for link in navigation(request) %}
   <a href="{{ link.href }}">{{ link.label }}</a>
   {% endfor %}
   <form method="post" action="/logout" data-logout><button>Log out</button></form>

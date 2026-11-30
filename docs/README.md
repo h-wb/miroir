@@ -30,6 +30,7 @@ What is deployed and how to operate it:
 | [Decisions](miroir/decisions.md) | Why it is built this way, numbered |
 | [The package split](decisions/2026-11-25-package-split.md) | The parts the code is split into, their contracts and the order of the move (2026-11-25) |
 | [Contact names come from Nextcloud](decisions/2026-11-28-nextcloud-contacts.md) | The address books loaded raw over CardDAV for contact names, in place of the collector's (2026-11-28) |
+| [Credentials and permissions](decisions/2026-11-29-credentials.md) | One kind of credential with named permissions, sessions that end, and short-lived access tokens `view` checks without the store (2026-11-29) |
 | [Writing an integration](miroir/integrations.md) | How a connector is written and tested |
 | [Observability](observability.md) | How Miroir tells a quiet source from a broken one; metrics and alert rules |
 | [Operations](operations.md) | Adding a device source or an analysis, commands from a checkout, symptoms and failures seen |

@@ -1,10 +1,8 @@
 """The web shell (package split, step 8): one HTTP surface that the control
 plane's admin pages and the viewer both mount, so neither imports the other.
 
-Single-user and self-hosted: one admin bearer token (`MIROIR_API_TOKEN`).
-Browsers log in with it once and get a session cookie derived from it; the token
-itself is never stored in the cookie. The shell owns that check, `/login` and
-`/logout`, the security headers with a content security policy per mounted
+The shell owns credential checks, `/login`, `/logout`, and the security
+headers with a content security policy per mounted
 part, `/static/` over its own folder (and each part's that has no prefix of
 its own; a part's prefix lets a gateway route its files by path), the template
 loader over its own folder (`base.html`, `login.html`, `error.html`) and each
@@ -13,22 +11,39 @@ adds its routes to `Shell.app` or hands them to `Shell.mount`; the composition
 root (`src.cli`) decides which parts a process mounts. It imports only the kernel.
 """
 
-import hashlib
-import hmac
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from starlette.concurrency import run_in_threadpool
 
-SESSION_COOKIE = "miroir_session"
+from src.kernel.permissions import Permission, opening_pages
+from src.web.shell.auth import (
+    ACCESS_COOKIE,
+    ACCESS_TTL,
+    SESSION_TTL,
+    VIEW_TTL,
+    Authenticator,
+    CredentialStore,
+    Forbidden,
+    Principal,
+    bearer_token,
+    is_public,
+    local_path,
+    same_origin,
+)
+from src.web.shell.auth import (
+    SESSION_COOKIE as SESSION_COOKIE,
+)
+
 STATIC_URL = "/static"
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 STATIC_DIR = Path(__file__).parent / "static"
@@ -72,14 +87,12 @@ class Link:
 
     href: str
     label: str
+    # What it takes to open: a header shows a link only to who may follow it.
+    permission: Permission | None = None
 
 
 def _no_links() -> Sequence[Link]:
     return ()
-
-
-def _never(request: Request) -> bool:
-    return False
 
 
 @dataclass(frozen=True)
@@ -99,14 +112,8 @@ class Part:
     policy: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     # Its header links, asked each time a page with a header is drawn.
     links: Callable[[], Sequence[Link]] = _no_links
-    # Requests that pass without the login, because they check a token of their own.
-    public: Callable[[Request], bool] = _never
     # Fixed messages a redirect names by `?notice=`: nothing is reflected.
     notices: Mapping[str, str] = field(default_factory=dict)
-
-
-class Unauthorized(Exception):
-    pass
 
 
 class NoQueryInAccessLog(logging.Filter):
@@ -137,15 +144,19 @@ class Shell:
     """The HTTP surface parts mount into: build it, mount each part, then
     `finish` it into the application to serve."""
 
-    def __init__(self, token: str, home: str = "/") -> None:
+    def __init__(
+        self,
+        token: str,
+        home: str = "/",
+        *,
+        credentials: CredentialStore | None = None,
+        metrics_token: str | None = None,
+    ) -> None:
         """`home` is where a login lands: the page of this process to start on."""
         if len(token) < 16:
             raise ValueError("MIROIR_API_TOKEN must be at least 16 characters")
-        self._token = token
         self._home = home
-        self._session = hmac.new(
-            token.encode(), b"miroir-session", hashlib.sha256
-        ).hexdigest()
+        self.auth = Authenticator(token, credentials, metrics_token)
         self._parts: list[Part] = []
         # Each part that widens the policy: its paths and its policy.
         self._policies: list[tuple[tuple[str, ...], str]] = []
@@ -166,34 +177,52 @@ class Shell:
         )
         self._routes()
 
-    def accepts(self, token: str) -> bool:
-        """Whether this is the admin token."""
-        return hmac.compare_digest(token.encode(), self._token.encode())
+    @staticmethod
+    def _cookie(
+        response: Response, request: Request, name: str, value: str, ttl: int
+    ) -> None:
+        response.set_cookie(
+            name,
+            value,
+            max_age=ttl,
+            path="/",
+            httponly=True,
+            samesite="strict",
+            secure=request.url.scheme == "https",
+        )
 
-    def authorize(self, request: Request) -> None:
-        """The admin's bearer token, or the session cookie on a same-origin request."""
-        header = request.headers.get("authorization", "")
-        if header.lower().startswith("bearer "):
-            if self.accepts(header[7:].strip()):
-                return
-            raise Unauthorized
-        cookie = request.cookies.get(SESSION_COOKIE, "")
-        if not hmac.compare_digest(cookie.encode(), self._session.encode()):
-            raise Unauthorized
-        # Cookies are SameSite=Strict; also refuse cross-origin form posts outright.
-        origin = request.headers.get("origin")
-        if request.method == "GET" or not origin:
-            return
-        if origin == "null":
-            # A browser hides the origin of a same-origin post when the page asked
-            # for no referrer. Its own Sec-Fetch-Site header still tells them apart.
-            if request.headers.get("sec-fetch-site") != "same-origin":
-                raise Unauthorized
-        elif urlsplit(origin).netloc != request.url.netloc:
-            raise Unauthorized
+    def _access_cookie(
+        self,
+        response: Response,
+        request: Request,
+        principal: Principal,
+        ttl: int = ACCESS_TTL,
+        *,
+        cookie_ttl: int | None = None,
+    ) -> None:
+        # Keep an expired serve token available to view, so it can send the browser
+        # to the refresh route even after a long idle period.
+        lifetime = cookie_ttl or (SESSION_TTL if self.auth.records_sessions else ttl)
+        self._cookie(
+            response,
+            request,
+            ACCESS_COOKIE,
+            self.auth.tokens.sign(principal, ttl),
+            lifetime,
+        )
+
+    @staticmethod
+    def _clear_cookie(response: Response, request: Request, name: str) -> None:
+        response.delete_cookie(
+            name,
+            path="/",
+            httponly=True,
+            samesite="strict",
+            secure=request.url.scheme == "https",
+        )
 
     def mount(self, part: Part, routers: Sequence[APIRouter] = ()) -> None:
-        """Add a part: its folders, links, policy and public paths, and the
+        """Add a part: its folders, links and policy, and the
         routers it hands over, in their order."""
         if self._finished:
             raise RuntimeError("The shell is finished: mount every part before")
@@ -219,9 +248,30 @@ class Shell:
         for router in routers:
             self.app.include_router(router)
 
-    def navigation(self) -> list[Link]:
-        """The header's links: each part's, in the order they were mounted."""
-        return [link for part in self._parts for link in part.links()]
+    def navigation(self, request: Request | None = None) -> list[Link]:
+        """The header's links: each part's, in the order they were mounted,
+        those the caller may open when a request is given."""
+        links = [link for part in self._parts for link in part.links()]
+        if request is None:
+            return links
+        principal = getattr(request.state, "principal", None)
+        return [link for link in links if self._opens(principal, link)]
+
+    @staticmethod
+    def _opens(principal: Principal | None, link: Link) -> bool:
+        if link.permission is None:
+            return True
+        return principal is not None and principal.allows(link.permission)
+
+    def landing(self, principal: Principal) -> str:
+        """Where a login lands: this process's home when the caller may open
+        it, else the first header link they may open."""
+        links = self.navigation()
+        home = [link for link in links if link.href == self._home]
+        if not home or all(self._opens(principal, link) for link in home):
+            return self._home
+        allowed = [link.href for link in links if self._opens(principal, link)]
+        return allowed[0] if allowed else self._home
 
     def page(self, request: Request, name: str, **context: Any) -> HTMLResponse:
         context["notice"] = self._notices.get(request.query_params.get("notice", ""))
@@ -248,22 +298,48 @@ class Shell:
         async def require_login(
             request: Request, call_next: Callable[[Request], Awaitable[Response]]
         ) -> Response:
-            # The login page needs the stylesheet; nothing under /static is private.
             path = request.url.path
-            if path == "/login" or path.startswith("/static/"):
+            if is_public(path):
                 return await call_next(request)
-            if any(part.public(request) for part in self._parts):
-                return await call_next(request)
-            try:
-                self.authorize(request)
-            except Unauthorized:
-                if path.startswith("/api/"):
-                    return JSONResponse({"error": "unauthorized"}, status_code=401)
-                if request.headers.get("hx-request") == "true":
-                    # htmx would swap the login page into the page; it loads it instead.
-                    return Response(status_code=401, headers={"HX-Redirect": "/login"})
-                return RedirectResponse("/login", status_code=303)
-            return await call_next(request)
+            found = await run_in_threadpool(self.auth.authenticate, request)
+            principal, expired = found.principal, found.expired
+            if principal is None:
+                htmx = request.headers.get("hx-request") == "true"
+                target = "/login"
+                if (
+                    expired
+                    and not self.auth.records_sessions
+                    and (htmx or request.method == "GET")
+                ):
+                    next_path = request.url.path
+                    if htmx:
+                        try:
+                            next_path = urlsplit(
+                                request.headers.get("hx-current-url", "")
+                            ).path
+                        except ValueError:
+                            next_path = "/"
+                    elif request.url.query:
+                        next_path += "?" + request.url.query
+                    target = "/auth/refresh?" + urlencode(
+                        {"next": local_path(next_path)}
+                    )
+                if htmx and expired and not self.auth.records_sessions:
+                    return Response(status_code=401, headers={"HX-Redirect": target})
+                if path.startswith("/api/") or path == "/metrics":
+                    return JSONResponse(
+                        {"error": "expired" if expired else "unauthorized"},
+                        status_code=401,
+                    )
+                if htmx:
+                    return Response(status_code=401, headers={"HX-Redirect": target})
+                return RedirectResponse(target, status_code=303)
+            request.state.principal = principal
+            await run_in_threadpool(self.auth.touch, principal)
+            response = await call_next(request)
+            if found.renew:
+                self._access_cookie(response, request, principal)
+            return response
 
         @app.middleware("http")
         async def security_headers(
@@ -289,34 +365,102 @@ class Shell:
     def _routes(self) -> None:
         app = self.app
 
+        @app.exception_handler(Forbidden)
+        async def forbidden(request: Request, error: Exception) -> Response:
+            if request.url.path.startswith("/api/"):
+                return JSONResponse({"error": "forbidden"}, status_code=403)
+            return self.templates.TemplateResponse(
+                request, "error.html", {"message": "Forbidden"}, status_code=403
+            )
+
         @app.get("/login", response_class=HTMLResponse)
         def login_form(request: Request) -> HTMLResponse:
             return self.page(request, "login.html", failed=False)
 
         @app.post("/login")
         def login(request: Request, token_input: str = Form(alias="token")) -> Response:
-            if not self.accepts(token_input):
+            principal = self.auth.login(token_input) if same_origin(request) else None
+            if principal is None:
                 return self.templates.TemplateResponse(
                     request,
                     "login.html",
                     {"failed": True, "notice": None},
                     status_code=401,
                 )
-            response = RedirectResponse(self._home, status_code=303)
-            response.set_cookie(
-                SESSION_COOKIE,
-                self._session,
-                httponly=True,
-                samesite="strict",
-                secure=request.url.scheme == "https",
-            )
+            response = RedirectResponse(self.landing(principal), status_code=303)
+            if self.auth.credentials is not None:
+                self.auth.touch(principal)
+                permissions = opening_pages(principal.permissions)
+                session = self.auth.credentials.create_session(permissions)
+                if session is None:
+                    # Without an installation ID, only the admin can sign in;
+                    # give them time to repair the file without creating a session.
+                    self._clear_cookie(response, request, SESSION_COOKIE)
+                    self._access_cookie(
+                        response, request, principal, cookie_ttl=ACCESS_TTL
+                    )
+                else:
+                    credential_id, secret = session
+                    self._cookie(response, request, SESSION_COOKIE, secret, SESSION_TTL)
+                    self._access_cookie(
+                        response,
+                        request,
+                        Principal("session", credential_id, permissions),
+                    )
+            else:
+                self._access_cookie(response, request, principal, VIEW_TTL)
             return response
 
         @app.post("/logout")
-        def logout() -> Response:
+        def logout(request: Request) -> Response:
+            has_cookie = any(
+                name in request.cookies for name in (SESSION_COOKIE, ACCESS_COOKIE)
+            )
+            if has_cookie and not same_origin(request):
+                return RedirectResponse("/login", status_code=303)
+            session = self.auth.session(request)
+            if self.auth.credentials is not None and session and session.id:
+                self.auth.credentials.revoke(session.id)
             response = RedirectResponse("/login", status_code=303)
-            response.delete_cookie(SESSION_COOKIE)
+            for name in (SESSION_COOKIE, ACCESS_COOKIE):
+                self._clear_cookie(response, request, name)
             # Screenshots stay in the browser's cache for a year otherwise, and htmx
             # keeps the last address (a search's words) in session storage.
             response.headers["Clear-Site-Data"] = '"cache", "storage"'
             return response
+
+        @app.api_route("/auth/refresh", methods=["GET", "POST"])
+        def refresh(request: Request) -> Response:
+            principal = self.auth.session(request)
+            if principal is None:
+                if request.method == "GET":
+                    return RedirectResponse("/login", status_code=303)
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            self.auth.touch(principal)
+            response = (
+                RedirectResponse(
+                    local_path(request.query_params.get("next", "/")), status_code=303
+                )
+                if request.method == "GET"
+                else Response(status_code=204)
+            )
+            self._access_cookie(response, request, principal)
+            return response
+
+        if self.auth.records_sessions:
+
+            @app.post("/api/auth/token")
+            def exchange(request: Request) -> Response:
+                principal = self.auth.login(bearer_token(request) or "")
+                if principal is None:
+                    return JSONResponse({"error": "unauthorized"}, status_code=401)
+                self.auth.touch(principal)
+                return JSONResponse(
+                    {
+                        "access_token": self.auth.tokens.sign(principal),
+                        "token_type": "Bearer",
+                        "expires_in": ACCESS_TTL,
+                        "permissions": principal.permissions,
+                    },
+                    headers={"Cache-Control": "no-store"},
+                )

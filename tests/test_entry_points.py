@@ -21,7 +21,7 @@ from src.control.config import load_miroir
 from src.control.operations import MetadataStore
 from src.control.service import InlineExecutor, MiroirService
 from src.kernel.errors import OperationError
-from src.web.shell import SESSION_COOKIE
+from src.web.shell.auth import ACCESS_COOKIE
 from tests.fakes import FakeObjectStore
 from tests.test_timeline_api import ROUTES, TimelineApiFixture, call
 from tests.test_timeline_models import path
@@ -50,6 +50,7 @@ CONFIG = {
 HEADER = [
     ("/", "Connections"),
     ("/config", "Configuration"),
+    ("/credentials", "Credentials"),
     ("/timeline", "Timeline"),
     ("/timeline/conversations", "Conversations"),
 ]
@@ -201,12 +202,12 @@ class SplitTests(unittest.TestCase):
     def login(self, client: TestClient) -> str:
         response = client.post("/login", data={"token": TOKEN}, follow_redirects=False)
         self.assertEqual(response.status_code, 303)
-        return response.cookies[SESSION_COOKIE]
+        return response.cookies[ACCESS_COOKIE]
 
-    def test_a_login_on_either_process_is_a_login_on_both(self):
+    def test_view_accepts_access_from_serve_and_has_a_standalone_login(self):
         cookie = self.login(self.admin)
-        self.assertEqual(self.login(self.view), cookie)
-        self.assertEqual(self.login(self.both), cookie)
+        self.view.cookies.set(ACCESS_COOKIE, cookie)
+        self.assertEqual(self.view.get("/api/timeline/health").status_code, 503)
         anonymous = TestClient(self.view.app, follow_redirects=False)
         self.assertEqual(anonymous.get("/api/timeline/health").status_code, 401)
         page = anonymous.get("/timeline")
@@ -236,8 +237,8 @@ class SplitTests(unittest.TestCase):
         # Without a timeline analysis neither links the viewer.
         plain = {**CONFIG, "analyses": []}
         self.config.write_text(json.dumps(plain))
-        self.assertEqual(header(self.admin.get("/").text), HEADER[:2])
-        self.assertEqual(header(self.view.get("/timeline").text), HEADER[:2])
+        self.assertEqual(header(self.admin.get("/").text), HEADER[:3])
+        self.assertEqual(header(self.view.get("/timeline").text), HEADER[:3])
 
     def test_view_answers_the_viewer_and_refuses_the_admin_routes(self):
         self.login(self.view)
@@ -253,6 +254,7 @@ class SplitTests(unittest.TestCase):
         for method, url in (
             ("GET", "/"),
             ("GET", "/config"),
+            ("GET", "/credentials"),
             ("GET", "/connections/screen"),
             ("GET", "/api/overview"),
             ("GET", "/api/connections/screen"),
@@ -281,6 +283,24 @@ class SplitTests(unittest.TestCase):
                 response = self.admin.get(url, follow_redirects=False)
                 self.assertEqual(response.status_code, 404)
 
+    def test_a_timeline_reader_lands_on_the_timeline_and_sees_its_links(self):
+        reader = self.service.credentials.create("Phone", ["timeline:read"])["secret"]
+        admin = TestClient(self.admin.app, follow_redirects=False)
+        login = admin.post("/login", data={"token": reader})
+        self.assertEqual(
+            (login.status_code, login.headers["location"]), (303, "/timeline")
+        )
+        self.assertEqual(admin.get("/").status_code, 403)
+        self.view.cookies.set(ACCESS_COOKIE, login.cookies[ACCESS_COOKIE])
+        self.assertEqual(header(self.view.get("/timeline").text), HEADER[3:])
+        # The administrator still lands on the process's home, with every link.
+        self.assertEqual(
+            TestClient(self.admin.app, follow_redirects=False)
+            .post("/login", data={"token": TOKEN})
+            .headers["location"],
+            "/",
+        )
+
 
 class SplitTimelineTests(TimelineApiFixture):
     """`view` over the built synthetic day, with a login made by `serve`."""
@@ -296,13 +316,13 @@ class SplitTimelineTests(TimelineApiFixture):
             object_store=self.objects,
         )
         serve = TestClient(admin_app(service, TOKEN), follow_redirects=False)
-        cookie = serve.post("/login", data={"token": TOKEN}).cookies[SESSION_COOKIE]
+        cookie = serve.post("/login", data={"token": TOKEN}).cookies[ACCESS_COOKIE]
         settings = viewer_settings(
             self.database, lambda: load_miroir(config), lambda: self.objects
         )
         app = viewer_app(TOKEN, settings)
         anonymous = TestClient(app, follow_redirects=False)
-        view = TestClient(app, follow_redirects=False, cookies={SESSION_COOKIE: cookie})
+        view = TestClient(app, follow_redirects=False, cookies={ACCESS_COOKIE: cookie})
         self.stored("screen", path(0))
         self.stored("screen", path(3700))
         media = f"/media/screen/screenshots/{path(0)}?size=360"
@@ -320,8 +340,8 @@ class SplitTimelineTests(TimelineApiFixture):
         self.assertEqual(day.status_code, 200)
         self.assertIn("7 screen frames, 6 browser visits.", day.text)
         self.assertIn('src="/static/viewer/timeline.js"', day.text)
-        self.assertEqual(header(day.text), HEADER[:3])
-        self.assertEqual(header(serve.get("/").text), HEADER[:3])
+        self.assertEqual(header(day.text), HEADER[:4])
+        self.assertEqual(header(serve.get("/").text), HEADER[:4])
         self.assertEqual(view.get(media).status_code, 200)
         withheld = view.get(f"/media/screen/screenshots/{path(3700)}?size=360")
         self.assertEqual(withheld.status_code, 404)

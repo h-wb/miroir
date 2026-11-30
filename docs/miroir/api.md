@@ -42,15 +42,57 @@ configuration page edits the whole file with the same revision check.
 
 ## Logins
 
-| Credential | Opens |
-| --- | --- |
-| `MIROIR_API_TOKEN`, as the login page's password (a session cookie) or `Authorization: Bearer` | Everything below except the delivery and metrics routes |
-| A connection's delivery token, as a bearer | `receive`, `report`, `media/uploads` and `media/confirm` of that connection only |
-| `MIROIR_METRICS_TOKEN`, as a bearer | `GET /metrics` only; the administrator's token and session are refused there |
-| None | `/login`, `/healthz`, `/static/` (on both processes when split) |
+Every login is a credential with permissions ([Credentials and permissions](../decisions/2026-11-29-credentials.md)). Each route
+declares the one it needs; a test fails for a route that declares none and is
+not public.
 
-An API call without a login gets 401 JSON; a page redirects to `/login`; an htmx
-request gets `HX-Redirect: /login`.
+| Permission | Opens |
+| --- | --- |
+| `admin` | The admin pages and API: configuration, connections, analyses, `/credentials`. And all `timeline:read` opens |
+| `timeline:read` | `/timeline`, `/api/timeline` and `/media` |
+| `deliver:<connection>` | That connection's `receive`, `report`, `media/uploads` and `media/confirm` |
+| `metrics:read` | `GET /metrics` |
+
+| Credential | Permissions |
+| --- | --- |
+| `MIROIR_API_TOKEN`, as a bearer or the login page's password | `admin`. Not listed with the credentials; only rotating it revokes it |
+| A `token` credential, made on `/credentials`, with the CLI or the API | Those chosen: `admin`, `timeline:read`, `metrics:read` |
+| A browser session, made by `/login` | Those of what logged in, `admin` or `timeline:read`; thirty days; `/logout` revokes it |
+| A connection's delivery token (`delivery` credential), made on its page | `deliver:<connection>`, one per connection |
+| `MIROIR_METRICS_TOKEN`, as a bearer | `metrics:read` |
+| None | `/login`, `/logout`, `/healthz`, `/static/`, `/auth/refresh` and `/api/auth/token` (both check their own) |
+
+The permissions are one catalogue, `src/kernel/permissions.py`: a route
+requires one of its entries, and a header link names the one it takes, so a
+caller sees only the links they may follow. A login lands on the process's home
+when the caller may open it, else on the first link they may (a `timeline:read`
+login on `serve` lands on `/timeline`). Secrets say what they are: `miroir_tok_`,
+`miroir_ses_`, `miroir_dlv_`, and `miroir_at_` for an access token; delivery
+tokens made before have no prefix and still work.
+
+`admin` does not open the delivery routes or `/metrics`. `serve` checks a
+credential's secret against the metadata store on each request. `view` never
+opens the store: it takes the admin token and the ten-minute access tokens
+`serve` signs, with a key derived from `MIROIR_API_TOKEN`.
+
+- A browser login sets `miroir_session` (the session's secret, read by `serve`)
+  and `miroir_access` (an access token, read by both), HttpOnly,
+  SameSite=Strict, Secure under HTTPS. `serve` renews `miroir_access` past half
+  its life. When it has expired on `view`, a page goes to
+  `/auth/refresh?next=<path>`, which renews it from the session and comes back;
+  an htmx request gets `HX-Redirect` there; a JSON call gets 401
+  `{"error": "expired"}`, and the viewer's scripts `POST /auth/refresh` once and
+  retry.
+- A native client exchanges its credential's secret at `POST /api/auth/token`
+  (`Authorization: Bearer <secret>`, a credential with `admin` or
+  `timeline:read`) for `{access_token, token_type, expires_in: 600,
+  permissions}`, and sends that token to the viewer's routes.
+- A revoked credential is refused by `serve` at once; `view` accepts its last
+  access token until it expires, at most ten minutes later.
+
+Without a valid login an API call gets 401 JSON, a page redirects to `/login`
+and an htmx request gets `HX-Redirect: /login`. A login without the permission
+gets 403: `{"error": "forbidden"}` under `/api/`, a page otherwise.
 
 ## Routes
 
@@ -82,6 +124,9 @@ the file changed meanwhile.
 | `GET /api/timeline/…`, `POST /api/timeline/search` | [Timeline](timeline.md#the-api); the viewer's, answered by `view` when split |
 | `GET /media/{connection}/{kind}/{key}` | A file or its thumbnail ([images](timeline.md#images-through-the-server)); the viewer's |
 | `GET /metrics` | Prometheus metrics ([observability](../observability.md#metrics)) |
+| `GET /api/credentials`, `POST /api/credentials`, `POST /api/credentials/{id}/revoke` | List credentials (no secrets); make a `token` credential `{name, permissions, expires_at?}`, its secret shown once; revoke one. `deliver:` is refused: delivery tokens are made on the connection |
+| `POST /api/auth/token` | A credential's secret for a ten-minute access token (above) |
+| `GET`, `POST /auth/refresh` | Renew `miroir_access` from the session: GET redirects to `next`, POST answers 204 |
 | `GET /healthz` | Liveness |
 
 ## Headers and pages
