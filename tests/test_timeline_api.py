@@ -573,7 +573,8 @@ class TimelineQueryTests(TimelineApiFixture):
             "/api/timeline/health",
             f"/media/screen/screenshots/{path(0)}?size=360",
         ):
-            # Pages outside /api send the browser to the login page.
+            # Pages outside /api send a browser to the login page; a client
+            # that sent a bearer gets JSON on every path.
             url = route[0] if isinstance(route, tuple) else route
             refused = 401 if url.startswith("/api/") else 303
             with self.subTest(route=route):
@@ -582,7 +583,7 @@ class TimelineQueryTests(TimelineApiFixture):
                     call(
                         client, route, headers={"Authorization": "Bearer wrong"}
                     ).status_code,
-                    refused,
+                    401,
                 )
 
     def test_routes_answer_json_that_is_not_stored(self):
