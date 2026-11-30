@@ -44,4 +44,4 @@ jobs:
       - name: Tests
         run: |
           export MIROIR_TEST_POSTGRES_BIN="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n1)"
-          uv run --locked python -m unittest discover -s tests
+          uv run --locked python -m scripts.test  # one test class per CPU at a time
