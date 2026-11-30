@@ -90,7 +90,8 @@ opens the store: it takes the admin token and the ten-minute access tokens
 - A revoked credential is refused by `serve` at once; `view` accepts its last
   access token until it expires, at most ten minutes later.
 
-Without a valid login an API call gets 401 JSON, a page redirects to `/login`
+Without a valid login an API call, and any request that sent a bearer, gets
+401 JSON (`expired` or `unauthorized`); otherwise a page redirects to `/login`
 and an htmx request gets `HX-Redirect: /login`. A login without the permission
 gets 403: `{"error": "forbidden"}` under `/api/`, a page otherwise.
 
