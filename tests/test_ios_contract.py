@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -19,12 +20,38 @@ FIXTURES = (
 UPDATE = "MIROIR_UPDATE_CONTRACT=1 uv run --locked python -m unittest tests.test_ios_contract"
 
 
+CURSORS = ("next", "before", "after")
+
+
+def utc_cursors(answer):
+    """Write each cursor's time in UTC. A cursor carries the time it pages from
+    in the database session's zone, the host's, so the same page reads
+    +01:00 on one machine and +00:00 on another. It is opaque to clients:
+    only its bytes would differ."""
+    if isinstance(answer, list):
+        for item in answer:
+            utc_cursors(item)
+    elif isinstance(answer, dict):
+        for key, value in answer.items():
+            if key in CURSORS and isinstance(value, str):
+                at, *rest = json.loads(base64.urlsafe_b64decode(value + "==="))
+                if not isinstance(at, str):
+                    continue  # a screen search pages by numbers, no time
+                at = datetime.fromisoformat(at).astimezone(timezone.utc).isoformat()
+                encoded = json.dumps([at, *rest], separators=(",", ":"))
+                answer[key] = base64.urlsafe_b64encode(encoded.encode()).decode()
+                answer[key] = answer[key].rstrip("=")
+            else:
+                utc_cursors(value)
+
+
 class ContractAnswers:
     def record(self, name, response, status=200, normalize=None):
         self.assertEqual(response.status_code, status, response.text)
         answer = response.json()
         if normalize:
             normalize(answer)
+        utc_cursors(answer)
         filename = f"{name}.json"
         self.assertNotIn(filename, self.answers)
         self.answers[filename] = (
