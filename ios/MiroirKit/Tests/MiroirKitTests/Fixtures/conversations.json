@@ -1,0 +1,37 @@
+{
+  "analysis": "timeline",
+  "conversations": [
+    {
+      "conversation_id": "00000000000000000000000000000005",
+      "display_name": "sam@example.com",
+      "is_group": false,
+      "last_message_at": "2026-01-10T04:32:00-05:00",
+      "message_count": 3,
+      "participant_count": 1,
+      "preview": null,
+      "preview_from_me": false
+    },
+    {
+      "conversation_id": "00000000000000000000000000000004",
+      "display_name": "Book Club",
+      "is_group": true,
+      "last_message_at": "2026-01-10T02:52:00-05:00",
+      "message_count": 3,
+      "participant_count": 3,
+      "preview": "invoice paid",
+      "preview_from_me": false
+    },
+    {
+      "conversation_id": "00000000000000000000000000000003",
+      "display_name": "Alex Example",
+      "is_group": false,
+      "last_message_at": "2026-01-10T01:30:00-05:00",
+      "message_count": 22,
+      "participant_count": 1,
+      "preview": "note 18",
+      "preview_from_me": true
+    }
+  ],
+  "next": "WyIyMDI2LTAxLTEwVDA3OjMwOjAwKzAxOjAwIiwiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDMiXQ",
+  "timezone": "America/Toronto"
+}

@@ -1,0 +1,8 @@
+{
+  "access_token": "synthetic-access-token",
+  "expires_in": 600,
+  "permissions": [
+    "timeline:read"
+  ],
+  "token_type": "Bearer"
+}

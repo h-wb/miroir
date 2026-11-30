@@ -1,0 +1,52 @@
+{
+  "analysis": "timeline",
+  "apps": [
+    {
+      "bundle_id": "com.apple.Safari",
+      "colour": "#2196f3",
+      "name": "Safari"
+    },
+    {
+      "bundle_id": "com.apple.mail",
+      "colour": "#42a5f5",
+      "name": "Mail"
+    }
+  ],
+  "kind": "screen",
+  "media_kind": "screenshots",
+  "moment_seconds": 300,
+  "moments": [
+    {
+      "app": 0,
+      "at": "2026-11-21T00:01:40-05:00",
+      "connection": "screen",
+      "day": "2026-11-21",
+      "key": "2026/11/20/1795237300.jpeg",
+      "matches": 1,
+      "media": 0,
+      "snippet": [
+        "",
+        "invoice",
+        " next"
+      ],
+      "until": "2026-11-21T00:01:40-05:00"
+    },
+    {
+      "app": 1,
+      "at": "2026-11-20T02:00:00-05:00",
+      "connection": "screen",
+      "day": "2026-11-20",
+      "key": "2026/11/20/same-a.jpeg",
+      "matches": 2,
+      "media": 0,
+      "snippet": [
+        "",
+        "invoice",
+        " paid"
+      ],
+      "until": "2026-11-20T02:00:00-05:00"
+    }
+  ],
+  "next": "WzU5ODM4NjAsImNvbS5hcHBsZS5tYWlsIl0",
+  "timezone": "America/Toronto"
+}
