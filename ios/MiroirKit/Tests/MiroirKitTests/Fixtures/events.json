@@ -1,0 +1,119 @@
+{
+  "analysis": "timeline",
+  "events": [
+    {
+      "body": "https://billing.example.com/invoices",
+      "ended_at": "2026-11-19T23:58:20-05:00",
+      "event_id": "browser:7",
+      "group": "billing.example.com",
+      "kind": "visit",
+      "media": null,
+      "payload": {
+        "from_visit_id": 0,
+        "place_id": 1,
+        "visit_id": 7,
+        "visit_type": 1
+      },
+      "source": "browser",
+      "started_at": "2026-11-19T23:58:20-05:00",
+      "title": "Invoice portal"
+    },
+    {
+      "body": null,
+      "ended_at": "2026-11-20T00:01:00-05:00",
+      "event_id": "screen:2026/11/20/1795150790.jpeg",
+      "group": "com.apple.Safari",
+      "kind": "app_session",
+      "media": {
+        "connection": "screen",
+        "key": "2026/11/20/1795150790.jpeg",
+        "kind": "screenshots",
+        "state": "unknown",
+        "status": null
+      },
+      "payload": {
+        "bundle_id": "com.apple.Safari",
+        "frames": 3,
+        "last_frame": "2026/11/20/1795150860.jpeg"
+      },
+      "source": "screen",
+      "started_at": "2026-11-19T23:59:50-05:00",
+      "title": "Safari"
+    },
+    {
+      "body": null,
+      "ended_at": "2026-11-20T00:02:00-05:00",
+      "event_id": "screen:2026/11/20/1795150920.jpeg",
+      "group": "com.apple.Terminal",
+      "kind": "app_session",
+      "media": {
+        "connection": "screen",
+        "key": "2026/11/20/1795150920.jpeg",
+        "kind": "screenshots",
+        "state": "unknown",
+        "status": null
+      },
+      "payload": {
+        "bundle_id": "com.apple.Terminal",
+        "frames": 1,
+        "last_frame": "2026/11/20/1795150920.jpeg"
+      },
+      "source": "screen",
+      "started_at": "2026-11-20T00:02:00-05:00",
+      "title": "Terminal"
+    },
+    {
+      "body": "https://billing.example.com/invoices",
+      "ended_at": "2026-11-20T00:08:20-05:00",
+      "event_id": "browser:1",
+      "group": "billing.example.com",
+      "kind": "visit",
+      "media": null,
+      "payload": {
+        "from_visit_id": 0,
+        "place_id": 1,
+        "visit_id": 1,
+        "visit_type": 1
+      },
+      "source": "browser",
+      "started_at": "2026-11-20T00:08:20-05:00",
+      "title": "Invoice portal"
+    },
+    {
+      "body": "https://billing.example.com/invoices",
+      "ended_at": "2026-11-20T00:08:20-05:00",
+      "event_id": "browser:2",
+      "group": "billing.example.com",
+      "kind": "visit",
+      "media": null,
+      "payload": {
+        "from_visit_id": 0,
+        "place_id": 1,
+        "visit_id": 2,
+        "visit_type": 1
+      },
+      "source": "browser",
+      "started_at": "2026-11-20T00:08:20-05:00",
+      "title": "Invoice portal"
+    },
+    {
+      "body": "https://billing.example.com/invoices",
+      "ended_at": "2026-11-20T00:08:20-05:00",
+      "event_id": "browser:3",
+      "group": "billing.example.com",
+      "kind": "visit",
+      "media": null,
+      "payload": {
+        "from_visit_id": 0,
+        "place_id": 1,
+        "visit_id": 3,
+        "visit_type": 1
+      },
+      "source": "browser",
+      "started_at": "2026-11-20T00:08:20-05:00",
+      "title": "Invoice portal"
+    }
+  ],
+  "next": "WyIyMDI2LTExLTIwVDA2OjA4OjIwKzAxOjAwIiwiYnJvd3NlcjozIl0",
+  "timezone": "America/Toronto"
+}

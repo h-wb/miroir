@@ -14,6 +14,7 @@ This repo is public and general. Work on it with made-up data only.
 
 - `src/`: the server. `control/` the product, `integrations/` one package per connector, `analyses/catalog.py` the analysis packages, `web/` and `cli/` the two transports, `adapters/` Prefect and S3, `flows/` the flow entry points. Who may import whom: [docs/architecture.md](docs/architecture.md), enforced by `tests/test_boundaries.py`; a new folder under `src/` fails it until it gets a rule.
 - `collector/`: its own package, standard library plus urllib3, pydantic and the Kingfisher scanner. It never imports `src/` and nothing in `src/` imports it. Its rules are in `collector/tests/test_boundaries.py`.
+- `ios/`: [MiroirKit](ios/README.md), the Swift client of the viewer API; no app or imports from `src/`.
 - `dbt/`: the models the analyses build. `examples/`: a synthetic configuration.
 - Pages: [docs/README.md](docs/README.md) is the index. Design decisions: [docs/miroir/decisions.md](docs/miroir/decisions.md), cited by number from code and pages.
 
@@ -28,9 +29,11 @@ uv run --locked ruff check src tests scripts collector
 uv run --locked ruff format --check src tests scripts collector
 uv run --locked mypy --follow-imports=silent src
 uv run --locked mypy --strict --config-file collector/pyproject.toml collector/miroir_collector
+swift test --package-path ios/MiroirKit
 ```
 
 - unittest, not pytest. `scripts/test.py` runs each test class in a worker process, so a class must not depend on another having run; a class's own `setUpClass` still runs once. The Postgres and dbt tests need Postgres binaries: set `MIROIR_TEST_POSTGRES_BIN` (in a workshop pod, `~/.local/share/mise/installs/postgres/17.11/bin`; 18.1 is installed too). Without them those classes error in `setUpClass`. The timeline's JavaScript tests run when `node` is on `PATH`.
+- In the workshop pod, run `~/.local/share/swift-deps/swift test --build-system native --package-path ios/MiroirKit` to use the wrapper's sysroot.
 - CI (`.github/workflows/test.yml`) runs the same lint, format, types and suite on every pull request and on `main`. Run them before each commit.
 
 ## Rules that are easy to break

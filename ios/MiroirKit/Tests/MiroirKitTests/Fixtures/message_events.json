@@ -1,0 +1,175 @@
+{
+  "analysis": "timeline",
+  "events": [
+    {
+      "body": null,
+      "ended_at": "2026-01-09T23:30:00-05:00",
+      "event_id": "messages:a00",
+      "group": "00000000000000000000000000000003",
+      "kind": "message",
+      "media": null,
+      "payload": {
+        "attachments": 0,
+        "audio": false,
+        "conversation": "00000000000000000000000000000003",
+        "display_name": "Alex Example",
+        "edited": false,
+        "from_me": true,
+        "guid": "a00",
+        "reactions": 0,
+        "reply_to": null,
+        "sender": null,
+        "service": "iMessage",
+        "unsent": false
+      },
+      "source": "messages",
+      "started_at": "2026-01-09T23:30:00-05:00",
+      "title": "note 0"
+    },
+    {
+      "body": null,
+      "ended_at": "2026-01-09T23:30:00-05:00",
+      "event_id": "messages:a08",
+      "group": "00000000000000000000000000000003",
+      "kind": "message",
+      "media": {
+        "connection": "m",
+        "key": "p1.jpeg",
+        "kind": "attachments",
+        "state": "thumbnails",
+        "status": "made"
+      },
+      "payload": {
+        "attachments": 1,
+        "audio": false,
+        "conversation": "00000000000000000000000000000003",
+        "display_name": "Alex Example",
+        "edited": false,
+        "from_me": false,
+        "guid": "a08",
+        "reactions": 0,
+        "reply_to": null,
+        "sender": "Alex Example",
+        "service": "iMessage",
+        "unsent": false
+      },
+      "source": "messages",
+      "started_at": "2026-01-09T23:30:00-05:00",
+      "title": "note 1"
+    },
+    {
+      "body": null,
+      "ended_at": "2026-01-09T23:30:00-05:00",
+      "event_id": "messages:a16",
+      "group": "00000000000000000000000000000003",
+      "kind": "message",
+      "media": {
+        "connection": "m",
+        "key": "p2.png",
+        "kind": "attachments",
+        "state": "stored",
+        "status": "failed"
+      },
+      "payload": {
+        "attachments": 1,
+        "audio": false,
+        "conversation": "00000000000000000000000000000003",
+        "display_name": "Alex Example",
+        "edited": false,
+        "from_me": true,
+        "guid": "a16",
+        "reactions": 0,
+        "reply_to": null,
+        "sender": null,
+        "service": "iMessage",
+        "unsent": false
+      },
+      "source": "messages",
+      "started_at": "2026-01-09T23:30:00-05:00",
+      "title": "note 2"
+    },
+    {
+      "body": null,
+      "ended_at": "2026-01-09T23:50:00-05:00",
+      "event_id": "messages:a03",
+      "group": "00000000000000000000000000000003",
+      "kind": "message",
+      "media": {
+        "connection": "m",
+        "key": "p3.jpeg",
+        "kind": "attachments",
+        "state": "unknown",
+        "status": null
+      },
+      "payload": {
+        "attachments": 1,
+        "audio": false,
+        "conversation": "00000000000000000000000000000003",
+        "display_name": "Alex Example",
+        "edited": false,
+        "from_me": false,
+        "guid": "a03",
+        "reactions": 0,
+        "reply_to": null,
+        "sender": "Alex Example",
+        "service": "iMessage",
+        "unsent": false
+      },
+      "source": "messages",
+      "started_at": "2026-01-09T23:50:00-05:00",
+      "title": "note 3"
+    },
+    {
+      "body": null,
+      "ended_at": "2026-01-09T23:50:00-05:00",
+      "event_id": "messages:a11",
+      "group": "00000000000000000000000000000003",
+      "kind": "message",
+      "media": null,
+      "payload": {
+        "attachments": 1,
+        "audio": false,
+        "conversation": "00000000000000000000000000000003",
+        "display_name": "Alex Example",
+        "edited": false,
+        "from_me": true,
+        "guid": "a11",
+        "reactions": 0,
+        "reply_to": null,
+        "sender": null,
+        "service": "iMessage",
+        "unsent": false
+      },
+      "source": "messages",
+      "started_at": "2026-01-09T23:50:00-05:00",
+      "title": "note 4"
+    },
+    {
+      "body": null,
+      "ended_at": "2026-01-09T23:50:00-05:00",
+      "event_id": "messages:a19",
+      "group": "00000000000000000000000000000003",
+      "kind": "message",
+      "media": null,
+      "payload": {
+        "attachments": 0,
+        "audio": false,
+        "conversation": "00000000000000000000000000000003",
+        "display_name": "Alex Example",
+        "edited": false,
+        "from_me": false,
+        "guid": "a19",
+        "reactions": 2,
+        "reply_to": null,
+        "sender": "Alex Example",
+        "service": "iMessage",
+        "unsent": false
+      },
+      "source": "messages",
+      "started_at": "2026-01-09T23:50:00-05:00",
+      "title": "note 5"
+    }
+  ],
+  "next": "WyIyMDI2LTAxLTEwVDA1OjUwOjAwKzAxOjAwIiwibWVzc2FnZXM6YTE5Il0",
+  "timezone": "America/Toronto"
+}

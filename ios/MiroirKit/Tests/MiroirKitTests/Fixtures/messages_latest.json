@@ -1,0 +1,108 @@
+{
+  "after": null,
+  "analysis": "timeline",
+  "before": "WyIyMDI2LTAxLTEwVDA3OjEwOjAwKzAxOjAwIiwiYTEwIl0",
+  "conversation_id": "00000000000000000000000000000003",
+  "messages": [
+    {
+      "attachments": [],
+      "audio": false,
+      "day": "2026-01-10",
+      "edited": false,
+      "edited_at": null,
+      "from_me": false,
+      "guid": "a10",
+      "reactions": [],
+      "reply_to": null,
+      "sender": {
+        "display_name": "Alex Example",
+        "handle": "5555550101"
+      },
+      "sent_at": "2026-01-10T01:10:00-05:00",
+      "service": "iMessage",
+      "text": "note 17",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    },
+    {
+      "attachments": [],
+      "audio": false,
+      "day": "2026-01-10",
+      "edited": false,
+      "edited_at": null,
+      "from_me": false,
+      "guid": "a15",
+      "reactions": [],
+      "reply_to": null,
+      "sender": {
+        "display_name": "Alex Example",
+        "handle": "5555550101"
+      },
+      "sent_at": "2026-01-10T01:10:00-05:00",
+      "service": "iMessage",
+      "text": "note 15",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    },
+    {
+      "attachments": [],
+      "audio": false,
+      "day": "2026-01-10",
+      "edited": false,
+      "edited_at": null,
+      "from_me": false,
+      "guid": "a05",
+      "reactions": [],
+      "reply_to": null,
+      "sender": {
+        "display_name": "Alex Example",
+        "handle": "5555550101"
+      },
+      "sent_at": "2026-01-10T01:30:00-05:00",
+      "service": "iMessage",
+      "text": "note 19",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    },
+    {
+      "attachments": [],
+      "audio": false,
+      "day": "2026-01-10",
+      "edited": false,
+      "edited_at": null,
+      "from_me": true,
+      "guid": "a13",
+      "reactions": [],
+      "reply_to": null,
+      "sender": null,
+      "sent_at": "2026-01-10T01:30:00-05:00",
+      "service": "iMessage",
+      "text": "note 20",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    },
+    {
+      "attachments": [],
+      "audio": false,
+      "day": "2026-01-10",
+      "edited": false,
+      "edited_at": null,
+      "from_me": true,
+      "guid": "a18",
+      "reactions": [],
+      "reply_to": null,
+      "sender": null,
+      "sent_at": "2026-01-10T01:30:00-05:00",
+      "service": "iMessage",
+      "text": "note 18",
+      "text_truncated": false,
+      "text_unreadable": false,
+      "unsent": false
+    }
+  ],
+  "timezone": "America/Toronto"
+}
