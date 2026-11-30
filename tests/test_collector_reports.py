@@ -21,6 +21,7 @@ from src.control.operations import (
     collector_summaries,
     schema_info,
 )
+from src.control.reports import parse_report
 from src.control.service import InlineExecutor, MiroirService
 from src.web.app import create_app
 from src.web.metrics import render_metrics
@@ -72,6 +73,17 @@ def failed_rows(reason: str = "network") -> dict:
         "reason": reason,
         "http_status": None,
     }
+
+
+class ReportReaderTests(unittest.TestCase):
+    def test_accepts_apple_messages_reports_with_or_without_legacy_counts(self):
+        for legacy in ({}, {"names_unavailable": 1, "names_ambiguous": 0}):
+            with self.subTest(legacy=legacy):
+                payload = report(source="apple_messages")
+                counts = {"message": 1, "layout_changed": 0, **legacy}
+                payload["rows"]["counts"] = counts
+                parsed = parse_report(json.dumps(payload).encode())
+                self.assertEqual(parsed["rows"]["counts"], counts)
 
 
 _SAMPLE = re.compile(

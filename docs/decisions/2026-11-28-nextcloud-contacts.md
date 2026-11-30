@@ -54,8 +54,8 @@ drop a book's contacts, when its export request fails.
 **Names come from Nextcloud only.** The `messages` and `timeline` packages get
 an optional input role `contacts`, accepting a `nextcloud_contacts` connection.
 `apple_messages.contacts` stays as a raw table (a persistent identity), but no
-model reads it any more, and `stg_apple_messages__contacts` is removed. The
-collector's `names` option stays; turning it off is the installation's choice.
+model reads it any more, and `stg_apple_messages__contacts` is removed.
+The collector's `names` option has since been removed.
 
 **Contacts are their own source; one model meets Messages.** The staging
 models of the address book know nothing of Messages:
@@ -87,7 +87,6 @@ Output columns do not change.
    on a schedule (daily is plenty).
 2. Link it as the `contacts` input of the `messages` analysis and of the
    `timeline` analysis.
-3. Turn off the collector's Apple Messages `names` option.
 
 Linking changes each analysis's build, which then shows as stale; the
 connection's first sync builds both analyses, and a normal build is enough. No

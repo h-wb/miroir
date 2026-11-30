@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/h-wb/miroir/compare/collector-v0.4.0...collector-v0.5.0) (2026-11-29)
+
+
+### Features
+
+* **collector:** stop reading Mac contacts for Apple Messages ([#81](https://github.com/h-wb/miroir/issues/81)) ([7fac065](https://github.com/h-wb/miroir/commit/7fac06592929988286948898b621644693297c6c))
+
 ## [0.4.0](https://github.com/h-wb/miroir/compare/collector-v0.3.0...collector-v0.4.0) (2026-11-26)
 
 

@@ -1,4 +1,3 @@
-import gzip
 import json
 import sqlite3
 import unittest
@@ -8,28 +7,16 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from miroir_collector.config import load_config
 from miroir_collector.errors import Failure
 from miroir_collector.sources.apple_messages import AppleMessages, AppleMessagesCursor
+from miroir_collector.state import State
 
 from .masking_fixtures import MASKER
 from .test_apple_messages_source import NOW, SCHEMA
 
-BOOK_SCHEMA = """
-CREATE TABLE ZABCDRECORD (Z_PK INTEGER PRIMARY KEY, ZFIRSTNAME TEXT,
-    ZLASTNAME TEXT, ZNICKNAME TEXT, ZORGANIZATION TEXT);
-CREATE TABLE ZABCDPHONENUMBER (ZOWNER INTEGER, ZFULLNUMBER TEXT);
-CREATE TABLE ZABCDEMAILADDRESS (ZOWNER INTEGER, ZADDRESS TEXT, ZADDRESSNORMALIZED TEXT);
-"""
 SOURCE = "miroir_collector.sources.apple_messages"
 SECOND = 1700000000
-
-
-def address_book(home, source=None):
-    folder = home / "Library/Application Support/AddressBook"
-    if source:
-        folder = folder / "Sources" / source
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder / "AddressBook-v22.abcddb"
 
 
 class AppleMessagesPart2Tests(unittest.TestCase):
@@ -52,6 +39,11 @@ class AppleMessagesPart2Tests(unittest.TestCase):
     def options(self, **options):
         return self.source.options_model.model_validate(
             {"database": str(self.db), "home": str(self.home), **options}
+        )
+
+    def collect_media_rows(self):
+        return self.source.collect(
+            self.options(media=True), None, self.out, NOW, masker=MASKER
         )
 
     def attachment(self, key, filename, contents=None):
@@ -85,7 +77,7 @@ class AppleMessagesPart2Tests(unittest.TestCase):
         self.assertIn(self.attachments, self.source.source_dirs(options))
         media = self.source.media(options)
         self.assertIsNone(media.limit(None))
-        cursor = self.collect(media=True)[0].cursor.acknowledged(0)
+        cursor = self.collect_media_rows().cursor.acknowledged(0)
         with patch(
             f"{SOURCE}.time.time",
             return_value=(self.attachments / "Clip.MOV").stat().st_ctime + 120,
@@ -126,7 +118,7 @@ class AppleMessagesPart2Tests(unittest.TestCase):
                 None if key == "late" else b"x" * (1048577 if key == "big" else 1),
             )
         media = self.source.media(self.options(media=True, media_max_mb=1))
-        cursor = self.collect(media=True)[0].cursor.acknowledged(0)
+        cursor = self.collect_media_rows().cursor.acknowledged(0)
 
         def page_after(after):
             return media.page(after, 2**62, 1, cursor=cursor)
@@ -159,7 +151,7 @@ class AppleMessagesPart2Tests(unittest.TestCase):
 
     def test_unreadable_messages_database_for_media(self):
         self.attachment("sample", "~/Library/Messages/Attachments/sample.jpg")
-        cursor = self.collect(media=True)[0].cursor.acknowledged(0)
+        cursor = self.collect_media_rows().cursor.acknowledged(0)
         self.db.write_text("not SQLite")
         media = self.source.media(self.options(media=True))
         with self.assertRaises(Failure) as error:
@@ -168,132 +160,53 @@ class AppleMessagesPart2Tests(unittest.TestCase):
             (error.exception.step, error.exception.reason), ("collect", "source")
         )
 
-    def collect(self, cursor=None, *, window=None, **options):
-        self.out.unlink(missing_ok=True)
+    def test_legacy_names_option_warns_and_still_collects(self):
+        config_path = self.root / "collector.json"
+        config_path.write_text(
+            json.dumps(
+                {
+                    "state_dir": str(self.root / "state"),
+                    "sources": [
+                        {
+                            "id": "messages",
+                            "source": "apple_messages",
+                            "receive_url": "https://miroir.example/receive",
+                            "token_env": "TEST_TOKEN",
+                            "options": {"database": str(self.db), "names": True},
+                        }
+                    ],
+                }
+            )
+        )
+        with self.assertLogs(SOURCE, "WARNING") as logs:
+            (entry,) = load_config(config_path).sources
+        self.assertEqual(
+            [record.getMessage() for record in logs.records],
+            ["names is no longer an option; contact names come from Nextcloud"],
+        )
+        self.assertNotIn("names", entry.options.model_dump())
+        self.script("INSERT INTO message(guid, date) VALUES ('first', 800000000)")
+        batch = entry.source.collect(entry.options, None, self.out, NOW, masker=MASKER)
+        self.assertIsNotNone(batch)
+        self.assertEqual(batch.counts["message"], 1)
+
+    def test_legacy_cursor_drops_contacts_digest_on_next_write(self):
+        state = State(self.root / "state")
+        state.directory.mkdir()
+        state.save_cursor({"message": 12, "contacts_digest": "a" * 64})
+        cursor = AppleMessagesCursor.parse(state.read_cursor())
+        self.assertEqual(cursor.public_status(), {"message": 12})
+
+        self.script(
+            "INSERT INTO message(ROWID, guid, date) VALUES "
+            "(12, 'old', 800000000), (13, 'new', 800000001)"
+        )
         batch = self.source.collect(
-            self.options(**options), cursor, self.out, NOW, masker=MASKER, window=window
+            self.options(), cursor, self.out, NOW, masker=MASKER
         )
-        if batch is None:
-            return None, [], {}
-        with gzip.open(self.out, "rt") as file:
-            records = [json.loads(line) for line in file]
-        return batch, [r for r in records if r["type"] == "contact"], records[-1]
-
-    def test_matches_only_messaged_handles_and_skips_conflicting_names(self):
-        self.script("""
-            INSERT INTO handle VALUES ('4155550100', 'SMS'), ('+1 (415) 555-0100', 'iMessage'),
-                ('WORK@EXAMPLE.ORG', 'iMessage'), ('other@example.org', 'iMessage'),
-                ('blank@example.org', 'iMessage'), ('nobody@example.org', 'iMessage'),
-                ('4155550100', 'iMessage');
-        """)
-        local = address_book(self.home)
-        remote = address_book(self.home, "account")
-        with closing(sqlite3.connect(remote)) as db:
-            db.executescript(
-                BOOK_SCHEMA
-                + """
-                INSERT INTO ZABCDRECORD VALUES (1, 'Cloud', NULL, NULL, NULL),
-                    (2, 'Other', NULL, NULL, NULL);
-                INSERT INTO ZABCDPHONENUMBER VALUES (1, '4155550100');
-                INSERT INTO ZABCDEMAILADDRESS VALUES (2, 'other@example.org', NULL);
-            """
-            )
-        with closing(sqlite3.connect(local)) as db:
-            db.executescript(
-                BOOK_SCHEMA
-                + """
-                INSERT INTO ZABCDRECORD VALUES (3, 'Second', NULL, NULL, NULL),
-                    (2, 'Alice' || char(0) || 'A', NULL, ' ', NULL),
-                    (4, NULL, '', NULL, 'Example Inc.'), (5, ' ', NULL, '', NULL),
-                    (6, 'Never Messaged', NULL, NULL, NULL), (7, 'Other', NULL, NULL, NULL);
-                INSERT INTO ZABCDPHONENUMBER VALUES (2, '+1 (415) 555-0100'),
-                    (2, '+14155550100'), (3, '4155550100');
-                INSERT INTO ZABCDEMAILADDRESS VALUES (4, 'ignored@example.org', 'work@example.org'),
-                    (5, 'blank@example.org', NULL), (6, 'private@example.org', NULL),
-                    (7, 'OTHER@EXAMPLE.ORG', NULL);
-            """
-            )
-        self.assertTrue(
-            {local.parent, remote.parent}.issubset(
-                self.source.source_dirs(self.options(names=True))
-            )
-        )
-        batch, contacts, trailer = self.collect(names=True)
-        self.assertEqual(
-            {r["handle"] for r in contacts},
-            {
-                "WORK@EXAMPLE.ORG",
-                "other@example.org",
-            },
-        )
-        by_key = {r["handle"]: r for r in contacts}
-        self.assertEqual(by_key["WORK@EXAMPLE.ORG"]["organization"], "Example Inc.")
-        self.assertNotIn(b"Never Messaged", gzip.decompress(self.out.read_bytes()))
-        self.assertEqual(
-            (batch.counts["names_unavailable"], batch.counts["names_ambiguous"]), (0, 2)
-        )
-        self.assertEqual(batch.counts["contact"], 2)
-        self.assertNotIn("names_ambiguous", trailer)
-
-    def test_names_unavailable_without_failing_rows(self):
-        for reason in ("absent", "not_db", "no_tables", "no_columns"):
-            with self.subTest(reason=reason):
-                if reason == "not_db":
-                    book = address_book(self.home)
-                    book.write_text("not SQLite")
-                elif reason == "no_tables":
-                    book.unlink()
-                    with closing(sqlite3.connect(book)) as db:
-                        db.execute("CREATE TABLE unrelated (id)")
-                elif reason == "no_columns":
-                    with closing(sqlite3.connect(book)) as db:
-                        db.executescript(
-                            BOOK_SCHEMA
-                            + "ALTER TABLE ZABCDEMAILADDRESS DROP COLUMN ZADDRESSNORMALIZED;"
-                        )
-                batch, contacts, _ = self.collect(names=True)
-                self.assertEqual(contacts, [])
-                self.assertEqual(batch.counts["names_unavailable"], 1)
-
-    def test_name_only_updates_old_cursor_disabled_resend_and_invalid_keys(self):
-        self.script("""
-            INSERT INTO handle VALUES ('test@example.org', 'iMessage'),
-                ('415' || char(0) || '5550100', 'SMS'),
-                ('415' || CAST(X'ff' AS TEXT) || '5550100', 'SMS');
-            INSERT INTO message(guid, date, text) VALUES ('first', 800000000, 'hi');
-        """)
-        book = address_book(self.home)
-        with closing(sqlite3.connect(book)) as db:
-            db.executescript(
-                BOOK_SCHEMA
-                + """
-                INSERT INTO ZABCDRECORD VALUES (1, 'First', NULL, NULL, NULL);
-                INSERT INTO ZABCDEMAILADDRESS VALUES (1, 'test@example.org', NULL);
-                INSERT INTO ZABCDPHONENUMBER VALUES (1, '4155550100');
-            """
-            )
-        with patch(
-            f"{SOURCE}._address_books", side_effect=AssertionError("read address book")
-        ):
-            first, contacts, _ = self.collect()
-            self.assertEqual(contacts, [])
-        with patch(f"{SOURCE}._contacts", side_effect=AssertionError("read names")):
-            self.assertEqual(self.collect(window=(0, int(NOW) + 1), names=True)[1], [])
-        old = AppleMessagesCursor.parse(
-            first.cursor.model_dump(exclude={"contacts_digest"})
-        )
-        batch, contacts, _ = self.collect(old, names=True)
-        self.assertEqual([r["handle"] for r in contacts], ["test@example.org"])
-        self.assertEqual((batch.counts["message"], batch.counts["skipped"]), (0, 0))
-        self.assertIsNone(self.collect(batch.cursor, names=True)[0])
-        with closing(sqlite3.connect(book)) as db, db:
-            db.execute("UPDATE ZABCDRECORD SET ZFIRSTNAME = 'Changed'")
-        batch, contacts, _ = self.collect(batch.cursor, names=True)
-        self.assertEqual([r["first_name"] for r in contacts], ["Changed"])
-        with closing(sqlite3.connect(book)) as db, db:
-            db.execute("UPDATE ZABCDRECORD SET ZFIRSTNAME = ' '")
-        self.script("INSERT INTO message(guid, date) VALUES ('second', 800000001)")
-        final, contacts, _ = self.collect(batch.cursor, names=True)
-        self.assertEqual(
-            (final.counts["message"], final.counts["contact"], contacts), (1, 0, [])
-        )
+        self.assertIsNotNone(batch)
+        self.assertEqual(batch.counts["message"], 1)
+        state.save_cursor(batch.cursor.acknowledged(NOW).model_dump(exclude_unset=True))
+        raw = state.read_cursor()
+        self.assertEqual(raw["message"], 13)
+        self.assertNotIn("contacts_digest", raw)
