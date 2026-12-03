@@ -13,8 +13,6 @@ BIKESHARE__MEMBER_ID           = { provider = "protonpass", value = "pass://Auto
 BIKESHARE__AUTHORIZATION_TOKEN = { provider = "protonpass", value = "pass://Automation General/bikeshare/authorization-token" }
 GITHUB__ACCESS_TOKEN           = { provider = "protonpass", value = "pass://Automation General/github-pipelines/access-token" }
 
-DESTINATION__POSTGRES__CREDENTIALS__PASSWORD = { provider = "protonpass", value = "pass://Automation General/postgres-metabase/password" }
-
 MIROIR_METADATA_URL = { provider = "k8s", value = "postgres-miroir-app/uri" }
 MIROIR_SECRET_KEY = { provider = "k8s", value = "miroir-secret/MIROIR_SECRET_KEY" }
 MIROIR_API_TOKEN = { provider = "k8s", value = "miroir-secret/MIROIR_API_TOKEN" }
