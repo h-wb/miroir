@@ -95,6 +95,19 @@ class MiroirTests(unittest.TestCase):
             with self.assertRaises(ConfigurationError):
                 self.parse(config)
 
+    def test_fnox_reference_is_rejected_with_the_way_out(self):
+        config = example()
+        config["connections"][0]["credentials"]["access_token"] = {
+            "provider": "fnox",
+            "key": "LISTENBRAINZ__ACCESS_TOKEN",
+        }
+        with self.assertRaises(ConfigurationError) as raised:
+            self.parse(config)
+        message = str(raised.exception)
+        self.assertIn("miroir.connections.0.credentials", message)
+        self.assertIn("miroir set-credential", message)
+        self.assertNotIn("LISTENBRAINZ__ACCESS_TOKEN", message)
+
     def test_duplicate_json_keys_are_rejected(self):
         with self.assertRaises(ConfigurationError):
             parse_miroir('{"id":"one","id":"two"}')

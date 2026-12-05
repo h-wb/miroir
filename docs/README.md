@@ -32,6 +32,7 @@ What is deployed and how to operate it:
 | [Contact names come from Nextcloud](decisions/2026-11-28-nextcloud-contacts.md) | The address books loaded raw over CardDAV for contact names, in place of the collector's (2026-11-28) |
 | [Credentials and permissions](decisions/2026-11-29-credentials.md) | One kind of credential with named permissions, sessions that end, and short-lived access tokens `view` checks without the store (2026-11-29) |
 | [A native client starts as MiroirKit](decisions/2026-11-30-native-client.md) | A Swift client tested against fixtures from the viewer API (2026-11-30) |
+| [Credentials without fnox](decisions/2026-12-05-no-fnox-credentials.md) | Credentials are in Miroir's store or an env reference; the fnox reference and its Proton Pass copies go (2026-12-05) |
 | [Writing an integration](miroir/integrations.md) | How a connector is written and tested |
 | [Observability](observability.md) | How Miroir tells a quiet source from a broken one; metrics and alert rules |
 | [Operations](operations.md) | Adding a device source or an analysis, commands from a checkout, symptoms and failures seen |
@@ -79,18 +80,17 @@ dashboards, credentials and settings, history, quirks.
 
 ## Secrets and local configuration
 
-- Local is the default: `mise.toml` and `fnox.toml` hold nothing that reaches
-  the installation. The `cluster` layer does: `mise.cluster.toml` (the
+- Local is the default: `mise.toml` holds nothing that reaches the
+  installation, and there is no base `fnox.toml`. The `cluster` layer does: `mise.cluster.toml` (the
   operator tasks and `[secrets.fnox] profile = "cluster"`) and
   `fnox.cluster.toml` (the installation's Secrets through fnox's `kubernetes`
   provider, using a kubeconfig or the general Paseo pod's token). Run an
   operator task as `mise run cluster -- <task>`, in the Paseo pods, where
   in-cluster names resolve. There is no login task; each task gets only the
   keys its `secrets = [...]` grant lists.
-- Until the product's fnox provider is removed, source tokens stay in Proton
-  Pass and use the machine's session. Their references are in
-  [`fnox.toml`](../fnox.toml). Connections can also hold credentials in
-  Miroir's encrypted store ([Configuration](miroir/configuration.md#credentials)).
+- A connection's credentials are in Miroir's encrypted store or an env
+  reference ([Configuration](miroir/configuration.md#credentials)); no vault
+  keeps a copy ([Credentials without fnox](decisions/2026-12-05-no-fnox-credentials.md)).
 - Shared non-secret settings are in [`mise.toml`](../mise.toml); machine
   overrides go in the gitignored `mise.local.toml`. The repo selects no mise
   environment, so a machine keeps its own layers; `mise run cluster` adds

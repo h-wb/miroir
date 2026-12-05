@@ -36,8 +36,7 @@ later runs 50, since only the newest matter.
 ## Settings and credentials
 
 Credentials `member_id` and `authorization_token`, both taken from the mobile
-app's traffic, in Miroir's store or as fnox references
-(`BIKESHARE__MEMBER_ID`, `BIKESHARE__AUTHORIZATION_TOKEN` in `fnox.toml`).
+app's traffic, in Miroir's store or as env references.
 Setting `verify_tls`, on by default; the app's endpoint has needed it off.
 
 ## Quirks

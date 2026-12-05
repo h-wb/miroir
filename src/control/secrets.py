@@ -2,13 +2,12 @@
 
 Built-in secrets are encrypted with Fernet (`cryptography`) under a key from
 `MIROIR_SECRET_KEY` and stored in the metadata database (decision 011).
-External references (`env`, `fnox`) resolve through their own tools. Values are
+An `env` reference reads its environment variable. Values are
 returned to the caller only: never cached, logged, or put in the environment.
 Errors never include a value.
 """
 
 import os
-import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
@@ -78,25 +77,8 @@ def _env(key: str) -> str | None:
     return os.environ.get(key)
 
 
-def _fnox(key: str) -> str | None:
-    # fnox reads fnox.toml from the working directory and resolves the active profile.
-    try:
-        result = subprocess.run(
-            ["fnox", "get", key],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0:
-        return None
-    return result.stdout.rstrip("\n")
-
-
 # External backends resolve a key; the built-in one is bound to a store below.
-EXTERNAL: Mapping[str, Callable[[str], str | None]] = {"env": _env, "fnox": _fnox}
+EXTERNAL: Mapping[str, Callable[[str], str | None]] = {"env": _env}
 
 
 @dataclass(frozen=True)

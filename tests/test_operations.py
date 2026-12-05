@@ -491,12 +491,12 @@ class SecretTests(unittest.TestCase):
             return "value"
 
         self.assertEqual(
-            resolve_credentials(connection, {"fnox": provider, "env": provider}),
+            resolve_credentials(connection, {"env": provider}),
             {"access_token": "value"},
         )
         self.assertEqual(calls, ["LISTENBRAINZ__ACCESS_TOKEN"])
         with self.assertRaises(SecretResolutionError) as raised:
-            resolve_credentials(connection, {"fnox": lambda key: None})
+            resolve_credentials(connection, {"env": lambda key: None})
         self.assertNotIn("LISTENBRAINZ__ACCESS_TOKEN", str(raised.exception))
 
 
