@@ -79,14 +79,19 @@ dashboards, credentials and settings, history, quirks.
 
 ## Secrets and local configuration
 
-- Operator tasks read the installation's Secrets through fnox's `kubernetes`
-  provider using a kubeconfig or the general Paseo pod's token. Run them in
-  the Paseo pods, where in-cluster names resolve. There is no login task;
-  each task gets only the keys its `secrets = [...]` grant lists.
+- Local is the default: `mise.toml` and `fnox.toml` hold nothing that reaches
+  the installation. The `cluster` layer does: `mise.cluster.toml` (the
+  operator tasks and `[secrets.fnox] profile = "cluster"`) and
+  `fnox.cluster.toml` (the installation's Secrets through fnox's `kubernetes`
+  provider, using a kubeconfig or the general Paseo pod's token). Run an
+  operator task as `mise run cluster -- <task>`, in the Paseo pods, where
+  in-cluster names resolve. There is no login task; each task gets only the
+  keys its `secrets = [...]` grant lists.
 - Until the product's fnox provider is removed, source tokens stay in Proton
   Pass and use the machine's session. Their references are in
   [`fnox.toml`](../fnox.toml). Connections can also hold credentials in
   Miroir's encrypted store ([Configuration](miroir/configuration.md#credentials)).
 - Shared non-secret settings are in [`mise.toml`](../mise.toml); machine
   overrides go in the gitignored `mise.local.toml`. The repo selects no mise
-  environment, so a machine keeps its own layers.
+  environment, so a machine keeps its own layers; `mise run cluster` adds
+  `cluster` to them for one command.

@@ -20,9 +20,11 @@ This repo is public and general. Work on it with made-up data only.
 
 ## Run, test, lint
 
-Run operator tasks in the Paseo pods, where in-cluster names resolve. They read
-the installation's Kubernetes Secrets through fnox using a kubeconfig or the
-general Paseo pod's token; there is no login task. The product's fnox provider
+Operator tasks exist only in the `cluster` layer: `mise run cluster -- <task>`,
+never `mise -E cluster` or `MISE_ENV=cluster`, which drop the machine's own
+environments. Run them in the Paseo pods, where in-cluster names resolve. They
+read the installation's Kubernetes Secrets through fnox (`fnox.cluster.toml`)
+using a kubeconfig or the general Paseo pod's token; there is no login task. The product's fnox provider
 still reads source tokens from Proton Pass using the machine's session.
 
 ```bash

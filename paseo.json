@@ -9,7 +9,7 @@
     },
     "infra": {
       "type": "service",
-      "command": "mise run dev:infra -- --host \"$HOST\" --port \"$PASEO_PORT\""
+      "command": "mise run cluster -- dev:infra -- --host \"$HOST\" --port \"$PASEO_PORT\""
     }
   }
 }

@@ -1,0 +1,39 @@
+[secrets.fnox]
+profile = "cluster"
+
+[tasks."dev:infra"]
+description = "Serve this checkout against the existing Miroir installation"
+secrets = [
+  "MIROIR_METADATA_URL",
+  "MIROIR_SECRET_KEY",
+  "PREFECT_API_URL",
+  "PREFECT_API_AUTH_STRING",
+]
+run = "uv run --locked python -m scripts.dev infra"
+
+# Miroir reconciliation with the cluster's Prefect (decision 013). The local
+# miroir.json must match the copy on the NFS export; flow runs read the
+# cluster path (MIROIR_PREFECT_CONFIG_PATH), not this file.
+[tasks."miroir:deploy"]
+description = "Reconcile Prefect deployments with miroir.json (see plan first)"
+secrets = [
+  "PREFECT_API_URL",
+  "PREFECT_API_AUTH_STRING",
+  "MIROIR_METADATA_URL",
+]
+env = { MIROIR_PREFECT_CONFIG_PATH = "/miroir/data/miroir/miroir.json" }
+run = "miroir --config miroir.json deployments apply"
+
+[tasks."miroir:refresh"]
+description = "Close unverified runs from Prefect's state (crash -> lost, cancel -> cancelled)"
+secrets = [
+  "PREFECT_API_URL",
+  "PREFECT_API_AUTH_STRING",
+  "MIROIR_METADATA_URL",
+]
+run = "miroir --config miroir.json refresh"
+
+[tasks.prefect]
+description = "Run the prefect CLI with secrets (e.g. mise run cluster -- prefect -- deployment ls)"
+secrets = ["PREFECT_API_URL", "PREFECT_API_AUTH_STRING"]
+run = "prefect"
