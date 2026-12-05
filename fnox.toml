@@ -1,7 +1,7 @@
 [providers.protonpass]
 type = "proton-pass"
 vault = "Automation General"
-agent_reason = "dlt fnox"
+agent_reason = "miroir fnox"
 
 [secrets]
 LISTENBRAINZ__ACCESS_TOKEN     = { provider = "protonpass", value = "pass://Automation General/listenbrainz/access-token" }
