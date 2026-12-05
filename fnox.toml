@@ -1,7 +1,3 @@
-[providers.k8s]
-type = "kubernetes"
-namespace = "automation"
-
 [providers.protonpass]
 type = "proton-pass"
 vault = "Automation General"
@@ -12,8 +8,3 @@ LISTENBRAINZ__ACCESS_TOKEN     = { provider = "protonpass", value = "pass://Auto
 BIKESHARE__MEMBER_ID           = { provider = "protonpass", value = "pass://Automation General/bikeshare/member-id" }
 BIKESHARE__AUTHORIZATION_TOKEN = { provider = "protonpass", value = "pass://Automation General/bikeshare/authorization-token" }
 GITHUB__ACCESS_TOKEN           = { provider = "protonpass", value = "pass://Automation General/github-pipelines/access-token" }
-
-MIROIR_METADATA_URL = { provider = "k8s", value = "postgres-miroir-app/uri" }
-MIROIR_SECRET_KEY = { provider = "k8s", value = "miroir-operator/MIROIR_SECRET_KEY" }
-PREFECT_API_URL = { provider = "k8s", value = "prefect-secret/PREFECT_API_URL" }
-PREFECT_API_AUTH_STRING = { provider = "k8s", value = "prefect-secret/PREFECT_API_AUTH_STRING" }

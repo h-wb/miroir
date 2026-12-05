@@ -43,17 +43,18 @@ schema in Metabase so the new tables show.
 
 ## From a checkout
 
-Run these tasks in the Paseo pods, where in-cluster names resolve. Each task
-gets only its granted keys from the installation's Kubernetes Secrets through
-fnox's `kubernetes` provider, using a kubeconfig or the general Paseo pod's
-token. There is no login task.
+These tasks exist only in the `cluster` layer, so each runs through
+`mise run cluster --`. Run them in the Paseo pods, where in-cluster names
+resolve. Each task gets only its granted keys from the installation's
+Kubernetes Secrets through fnox's `kubernetes` provider (`fnox.cluster.toml`),
+using a kubeconfig or the general Paseo pod's token. There is no login task.
 
 ```bash
-mise run miroir:deploy                                    # deployments apply from the local miroir.json
-mise run miroir:refresh                                   # close runs that ended without an outcome
-mise run prefect -- deployment ls
-mise run prefect -- flow-run ls --flow-name sync-connection --limit 5
-mise run prefect -- flow-run logs <flow-run-id>
+mise run cluster -- miroir:deploy                         # deployments apply from the local miroir.json
+mise run cluster -- miroir:refresh                        # close runs that ended without an outcome
+mise run cluster -- prefect -- deployment ls
+mise run cluster -- prefect -- flow-run ls --flow-name sync-connection --limit 5
+mise run cluster -- prefect -- flow-run logs <flow-run-id>
 ```
 
 `miroir:deploy` and `miroir:refresh` read the checkout's gitignored
@@ -70,7 +71,7 @@ at a time. It lives in the Prefect server; recreate it after a rebuild of that
 server, or builds queue forever:
 
 ```bash
-mise run prefect -- gcl create dbt --limit 1
+mise run cluster -- prefect -- gcl create dbt --limit 1
 ```
 
 Loads have no full refresh. Never drop a raw table: staging views depend on it

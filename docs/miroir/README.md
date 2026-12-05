@@ -148,7 +148,7 @@ a Prefect deployment, so requests run as local subprocesses. Restart after a
 code change. [`examples/miroir.json`](../../examples/miroir.json) is a synthetic
 configuration to try the read-only commands on.
 
-`mise run dev:infra` serves the checkout against the existing installation
+`mise run cluster -- dev:infra` serves the checkout against the existing installation
 instead: its metadata store, its configuration and artifacts at
 `/miroir/data/miroir/` (or `--config` and `--artifacts`), its Prefect pool. It
 gets `MIROIR_METADATA_URL`, `MIROIR_SECRET_KEY`, `PREFECT_API_URL` and
