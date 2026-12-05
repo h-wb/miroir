@@ -10,7 +10,7 @@
         "start_date": "2020-01-01T00:00:00Z"
       },
       "credentials": {
-        "access_token": {"provider": "fnox", "key": "LISTENBRAINZ__ACCESS_TOKEN"}
+        "access_token": {"provider": "env", "key": "LISTENBRAINZ__ACCESS_TOKEN"}
       }
     },
     {

@@ -97,8 +97,7 @@ file format would (decision 021).
 Setting `username`, the account that owns the token; a check confirms the token
 belongs to it. Credential `access_token`: a fine-grained personal access token
 on all own repos, read-only (Contents, Metadata, Issues, Pull requests;
-account: Starring), in Miroir's store or as the fnox reference
-`GITHUB__ACCESS_TOKEN`. Fine-grained tokens see neither private events nor
+account: Starring), in Miroir's store or as an env reference. Fine-grained tokens see neither private events nor
 repos owned by others.
 
 ## Quirks

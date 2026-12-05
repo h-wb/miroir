@@ -103,7 +103,7 @@ class MiroirService:
     artifact_root: Path
     executor: Executor
     # None when MIROIR_SECRET_KEY is not set: built-in secrets are unavailable,
-    # external (env/fnox) references still work.
+    # env references still work.
     secrets: SecretStore | None = None
     # The Prefect adapter when an orchestrator is configured (decision 013). It is
     # then also the executor; without it, requests run as local subprocesses.

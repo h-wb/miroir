@@ -50,8 +50,7 @@ One resource, `listens`, over `GET /1/user/{username}/listens`:
 ## Settings and credentials
 
 Settings `username` and `start_date` (an instant with a UTC offset). Credential
-`access_token`, the user token, in Miroir's store or as the fnox reference
-`LISTENBRAINZ__ACCESS_TOKEN`.
+`access_token`, the user token, in Miroir's store or as an env reference.
 
 ## History
 

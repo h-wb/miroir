@@ -123,9 +123,8 @@ logins) come from whoever deploys; Miroir does not store them.
 ## Credentials
 
 A credential reference is `{"provider": "miroir"}` for Miroir's own encrypted
-store, or `{"provider": "env", "key": "NAME"}` or
-`{"provider": "fnox", "key": "NAME"}` for a value managed elsewhere (decision
-011). Stored values are encrypted with Fernet under `MIROIR_SECRET_KEY` in the
+store, or `{"provider": "env", "key": "NAME"}` for a value from the environment
+(decision 011, [without fnox](../decisions/2026-12-05-no-fnox-credentials.md)). Stored values are encrypted with Fernet under `MIROIR_SECRET_KEY` in the
 metadata store, and resolved only inside the run that needs them.
 
 ```bash

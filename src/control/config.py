@@ -74,17 +74,17 @@ class SecretReference(StrictModel):
     """Where a credential's value lives. Never the value itself.
 
     `miroir` secrets are stored encrypted by the miroir and identified by
-    their connection and credential name, so they take no key. External
-    providers (`env`, `fnox`) name the key they resolve.
+    their connection and credential name, so they take no key. `env` names
+    the environment variable it reads.
     """
 
-    provider: Literal["miroir", "env", "fnox"]
+    provider: Literal["miroir", "env"]
     key: SecretKey | None = None
 
     @model_validator(mode="after")
     def key_matches_provider(self) -> "SecretReference":
         if (self.provider == "miroir") != (self.key is None):
-            raise ValueError("miroir secrets take no key; env and fnox need one")
+            raise ValueError("miroir secrets take no key; env needs one")
         return self
 
 
@@ -355,12 +355,36 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _reject_fnox(raw: object) -> None:
+    # Configurations written before decision 2026-12-05 may still say fnox. The
+    # validation error alone would show only `literal_error`, without the way out.
+    connections = raw.get("connections") if isinstance(raw, dict) else None
+    for index, connection in enumerate(
+        connections if isinstance(connections, list) else []
+    ):
+        credentials = (
+            connection.get("credentials") if isinstance(connection, dict) else None
+        )
+        if not isinstance(credentials, dict):
+            continue
+        if any(
+            isinstance(ref, dict) and ref.get("provider") == "fnox"
+            for ref in credentials.values()
+        ):
+            raise ConfigurationError(
+                f"miroir.connections.{index}.credentials: fnox references are no longer "
+                "supported; store the value with `miroir set-credential` and use "
+                '{"provider": "miroir"}, or use an env reference'
+            )
+
+
 def parse_miroir(text: str) -> ResolvedMiroir:
     try:
         raw = json.loads(text, object_pairs_hook=_unique_keys)
     except (ValueError, RecursionError) as error:
         raise ConfigurationError("Invalid JSON configuration") from error
     upgrade_raw(raw)
+    _reject_fnox(raw)
     try:
         config = MiroirConfig.model_validate(raw)
     except ValidationError as error:
