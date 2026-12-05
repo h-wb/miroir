@@ -1000,9 +1000,9 @@ class TimelineDayBoundTests(TimelineBuildFixture):
         def utc(*parts):
             return int(datetime(*parts, tzinfo=timezone.utc).timestamp())
 
-        # Havana goes back from 01:00 CDT to 00:00 CST on 2026-11-01: local
+        # Havana goes back from 01:00 CDT to 00:00 CST on 2025-11-02: local
         # midnight comes twice, and the day starts at the later one.
-        first, repeat = utc(2026, 11, 1, 4, 30), utc(2026, 11, 1, 5, 30)
+        first, repeat = utc(2025, 11, 2, 4, 30), utc(2025, 11, 2, 5, 30)
         # Toronto's 25-hour and 23-hour days.
         long_day, short_day = utc(2026, 11, 2, 4, 30), utc(2026, 3, 9, 3, 30)
         records = []
@@ -1037,7 +1037,14 @@ class TimelineDayBoundTests(TimelineBuildFixture):
             found = reader.frame(key)
             listed = [
                 d
-                for d in ("2026-03-08", "2026-03-09", "2026-10-31", "2026-11-01")
+                for d in (
+                    "2025-11-01",
+                    "2025-11-02",
+                    "2026-03-08",
+                    "2026-03-09",
+                    "2026-10-31",
+                    "2026-11-01",
+                )
                 if key in reader.screen_day(date.fromisoformat(d))["frames"]["key"]
             ]
             moments = reader.search_screen("some", None, None, None, 50, None)
@@ -1046,15 +1053,15 @@ class TimelineDayBoundTests(TimelineBuildFixture):
 
         cuba = reader(1)
         self.assertEqual(
-            where(cuba, first), ("2026-10-31", 88200, ["2026-10-31"], "2026-10-31")
+            where(cuba, first), ("2025-11-01", 88200, ["2025-11-01"], "2025-11-01")
         )
         self.assertEqual(
-            where(cuba, repeat), ("2026-11-01", 1800, ["2026-11-01"], "2026-11-01")
+            where(cuba, repeat), ("2025-11-02", 1800, ["2025-11-02"], "2025-11-02")
         )
-        days = cuba.days(date(2026, 10, 31), date(2026, 11, 1))["days"]
+        days = cuba.days(date(2025, 11, 1), date(2025, 11, 2))["days"]
         self.assertEqual(
             [(d["day"], d["screen"]["frames"]) for d in days],
-            [("2026-10-31", 1), ("2026-11-01", 2)],
+            [("2025-11-01", 1), ("2025-11-02", 1)],
         )
         toronto = reader(0)
         self.assertEqual(
