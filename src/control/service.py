@@ -854,8 +854,8 @@ class MiroirService:
 
     def prepare_connection(self, connection_id: str) -> None:
         """Make this connection executable without applying other connections'
-        drift. The media deployment, its derive runs' (no connection_id), counts
-        as this connection's."""
+        drift. The media and refresh deployments (no connection_id) count as
+        this connection's."""
         miroir = self.miroir()
         self._connection(miroir, connection_id)
         if self.orchestrator is None:
@@ -1072,15 +1072,19 @@ class MiroirService:
         return list(changes)
 
     def refresh(self) -> list[dict[str, Any]]:
-        """Close requests that never got a run, then reconcile unverified runs
-        with the orchestrator."""
-        from datetime import datetime, timezone
+        return refresh(self.store, self._orchestrator(), self.miroir())
 
-        orchestrator = self._orchestrator()
-        miroir = self.miroir()
-        before = datetime.now(timezone.utc) - NEVER_STARTED_AFTER
-        closed = self.store.close_never_started(miroir.id, before)
-        return closed + list(orchestrator.observe(miroir))
+
+def refresh(
+    store: MetadataStore, orchestrator: Orchestrator, miroir: ResolvedMiroir
+) -> list[dict[str, Any]]:
+    """Close requests that never got a run, then reconcile unverified runs with
+    the orchestrator. The CLI, the API and the scheduled refresh flow run this."""
+    from datetime import datetime, timezone
+
+    before = datetime.now(timezone.utc) - NEVER_STARTED_AFTER
+    closed = store.close_never_started(miroir.id, before)
+    return closed + list(orchestrator.observe(miroir))
 
 
 def _check_folder(connection: ResolvedConnection) -> str:

@@ -169,9 +169,17 @@ idempotent on the operation ID; without one it runs `execute` subprocesses
 against a local DuckDB file (`serve --duckdb`). `refresh` closes attempts whose
 flow run ended without an outcome (crashed becomes `lost`, cancelled
 `cancelled`), and requests that got no run within an hour (`blocked`,
-`NeverStarted`). A flow run that Prefect still shows as running after its pod
-died before recording an attempt is not closed by `refresh`: cancel it in
-Prefect.
+`NeverStarted`). It cancels a flow run still Scheduled or Pending six hours
+after it was due and records its request as `cancelled`. A flow run that
+Prefect still shows as running after its pod died before recording an attempt
+is not closed by `refresh`: cancel it in Prefect.
+
+`refresh` runs every hour on its own: `deployments apply` keeps a deployment
+`refresh-miroir/<miroir>--refresh` of the flow `refresh_miroir`
+(`src/adapters/refresh.py`), at minute 30
+(UTC), with the connections' pool and image
+([Refresh runs on its own](../decisions/2026-12-05-scheduled-refresh.md)).
+Running it by hand closes things without waiting.
 
 On a cluster each flow run is its own Kubernetes Job from the pinned image. The
 image is built in CI from `uv.lock` (Python 3.12, `MIROIR_CODE_REVISION`

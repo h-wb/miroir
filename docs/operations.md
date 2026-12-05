@@ -51,7 +51,7 @@ using a kubeconfig or the general Paseo pod's token. There is no login task.
 
 ```bash
 mise run cluster -- miroir:deploy                         # deployments apply from the local miroir.json
-mise run cluster -- miroir:refresh                        # close runs that ended without an outcome
+mise run cluster -- miroir:refresh                        # close now what the hourly refresh would
 mise run cluster -- prefect -- deployment ls
 mise run cluster -- prefect -- flow-run ls --flow-name sync-connection --limit 5
 mise run cluster -- prefect -- flow-run logs <flow-run-id>
@@ -85,7 +85,8 @@ a connection, by upload or its receiving URL: flow runs have the credentials.
 | Symptom | Look at |
 | --- | --- |
 | A source stopped arriving | The connection's page: last delivery, last collector report ([observability](observability.md)); then the collector's log on the device |
-| A load failed | The attempt on the connection's page, and its run in Prefect; `refresh` closes runs that ended without an outcome |
+| A load failed | The attempt on the connection's page, and its run in Prefect; the hourly `refresh` closes runs that ended without an outcome |
+| A request stays requested | Its run in Prefect: one that never started is cancelled six hours after it was due, and the requests queued behind it then run |
 | A dashboard is stale | The analysis's page: a failed build leaves the load succeeded and the analysis stale |
 | Builds are requested but never run | The `dbt` concurrency limit, above, must exist |
 | A device cannot deliver | It cannot reach the server; the batch waits in its spool and goes with the next run |

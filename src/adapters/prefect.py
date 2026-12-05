@@ -6,7 +6,9 @@ requests into flow runs (submit), and flow run states back into attempts (observ
 
 Each connection has its own deployment; derive runs (thumbnails, backfill walks)
 of every connection share one media deployment, so the work pool's template can
-give the bucket key to its Jobs alone (decision 033 amendment).
+give the bucket key to its Jobs alone (decision 033 amendment). One more
+deployment, of its own flow, runs `refresh` every hour
+(docs/decisions/2026-12-05-scheduled-refresh.md).
 
 It blocks, so callers run it off the event loop (the web routes that reach it are
 synchronous). On a loop Prefect's `to_deployment` and `run_deployment` would hand
@@ -17,7 +19,7 @@ import json
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from typing import Any, Literal, ParamSpec, TypedDict, TypeVar
 
@@ -29,6 +31,11 @@ P = ParamSpec("P")
 R = TypeVar("R")
 
 FLOW_NAME = "sync-connection"
+REFRESH_FLOW_NAME = "refresh-miroir"
+REFRESH_CRON = "30 * * * *"
+# A run Prefect has not started this long after it was due never will: no Job
+# came up for it, and the deployment's concurrency limit queues the rest behind it.
+STUCK_AFTER = timedelta(hours=6)
 # Prefect queues overlapping runs of one connection, and derive runs of the miroir.
 CONCURRENCY_LIMIT = 1
 # Tags the media deployment, beside the miroir's own tags.
@@ -105,15 +112,32 @@ def media_deployment_name(miroir_id: str) -> str:
     return f"{miroir_id}--media"
 
 
-def _entrypoint() -> str:
+def refresh_deployment_name(miroir_id: str) -> str:
+    """Like the media deployment's, no connection's name."""
+    return f"{miroir_id}--refresh"
+
+
+def _is_refresh(name: str) -> bool:
+    return name.endswith("--refresh")
+
+
+def _flow(name: str) -> Any:
+    if _is_refresh(name):
+        from src.adapters.refresh import refresh_miroir
+
+        return refresh_miroir
+    from src.flows.miroir import sync_connection
+
+    return sync_connection
+
+
+def _entrypoint(name: str) -> str:
     """Where a deployment applied now points: what `to_deployment` sets, the
     flow's file relative to the working directory and its function. A deployment
     still pointing at a former path is an update, so apply moves it."""
     from prefect.deployments.runner import RunnerDeployment
 
-    from src.flows.miroir import sync_connection
-
-    deployment = sync_connection.to_deployment(name="entrypoint")
+    deployment = _flow(name).to_deployment(name="entrypoint")
     assert isinstance(deployment, RunnerDeployment)  # see the module docstring
     assert deployment.entrypoint is not None
     return deployment.entrypoint
@@ -163,7 +187,18 @@ class PrefectOrchestrator:
         if "image" in job_variables:
             media_job_variables["image"] = job_variables["image"]
         tags = ["miroir", self._tag(miroir)]
-        specs: dict[str, DeploymentSpec] = {}
+        refresh = refresh_deployment_name(miroir.id)
+        specs: dict[str, DeploymentSpec] = {
+            refresh: {
+                "name": refresh,
+                "parameters": {"config_path": self.config_path},
+                "schedules": [CronSchedule(cron=REFRESH_CRON, timezone="UTC")],
+                "work_pool_name": declared.work_pool,
+                "job_variables": dict(job_variables),
+                "concurrency_limit": CONCURRENCY_LIMIT,
+                "tags": list(tags),
+            }
+        }
         # Only while some connection has a kind the worker makes thumbnails of:
         # without one, no derive run is ever requested.
         if any(
@@ -219,7 +254,9 @@ class PrefectOrchestrator:
 
         with get_client(sync_client=True) as client:
             deployments = client.read_deployments(
-                flow_filter=FlowFilter(name=FlowFilterName(any_=[FLOW_NAME])),
+                flow_filter=FlowFilter(
+                    name=FlowFilterName(any_=[FLOW_NAME, REFRESH_FLOW_NAME])
+                ),
                 deployment_filter=DeploymentFilter(
                     tags=DeploymentFilterTags(all_=[self._tag(miroir)])
                 ),
@@ -244,11 +281,10 @@ class PrefectOrchestrator:
     def plan(self, miroir: ResolvedMiroir) -> list[dict[str, Any]]:
         """Changes needed for Prefect to match the miroir. Read-only."""
         desired, actual = self.desired(miroir), self.actual(miroir)
-        entrypoint = _entrypoint()
         changes: list[dict[str, Any]] = []
         for name, spec in sorted(desired.items()):
-            want = _owned({**spec, "entrypoint": entrypoint})
-            # None for the media deployment, which serves every connection.
+            want = _owned({**spec, "entrypoint": _entrypoint(name)})
+            # None for the media and refresh deployments, which serve every connection.
             connection_id = spec["parameters"].get("connection_id")
             if name not in actual:
                 changes.append(
@@ -287,8 +323,6 @@ class PrefectOrchestrator:
         from prefect import get_client
         from prefect.deployments.runner import RunnerDeployment
 
-        from src.flows.miroir import sync_connection
-
         desired = self.desired(miroir)
         for change in changes:
             if change["action"] == "delete":
@@ -298,7 +332,7 @@ class PrefectOrchestrator:
             spec = desired[change["deployment"]]
             if change["action"] == "update":
                 self._drop_slugged_schedules(spec["name"])
-            deployment = sync_connection.to_deployment(**spec)
+            deployment = _flow(spec["name"]).to_deployment(**spec)
             assert isinstance(deployment, RunnerDeployment)  # see the module docstring
             deployment.apply()
 
@@ -308,7 +342,8 @@ class PrefectOrchestrator:
         from prefect import get_client
 
         with get_client(sync_client=True) as client:
-            deployment = client.read_deployment_by_name(f"{FLOW_NAME}/{name}")
+            flow_name = REFRESH_FLOW_NAME if _is_refresh(name) else FLOW_NAME
+            deployment = client.read_deployment_by_name(f"{flow_name}/{name}")
             for schedule in deployment.schedules:
                 if schedule.slug is not None:
                     client.delete_deployment_schedule(deployment.id, schedule.id)
@@ -381,12 +416,15 @@ class PrefectOrchestrator:
 
     @_readable_errors
     def observe(self, miroir: ResolvedMiroir) -> list[dict[str, Any]]:
-        """Close attempts whose flow run ended without recording an outcome."""
+        """Close attempts whose flow run ended without recording an outcome, and
+        cancel runs that were due more than STUCK_AFTER ago and never started."""
         from prefect import get_client
         from prefect.client.schemas.objects import StateType
         from prefect.exceptions import ObjectNotFound
+        from prefect.states import Cancelled
 
         closed = []
+        stuck_before = datetime.now(timezone.utc) - STUCK_AFTER
         with get_client(sync_client=True) as client:
             for item in self.store.unverified(miroir.id):
                 try:
@@ -395,6 +433,23 @@ class PrefectOrchestrator:
                     label = run.state.name if run.state else "unknown"
                 except ObjectNotFound:
                     state, label = StateType.CRASHED, "deleted"
+                message = (
+                    f"Prefect flow run ended as {label} without recording an outcome"
+                )
+                if (
+                    state in (StateType.SCHEDULED, StateType.PENDING)
+                    and run.expected_start_time is not None
+                    and run.expected_start_time < stuck_before
+                ):
+                    message = (
+                        f"Prefect flow run was still {label}"
+                        f" {STUCK_AFTER // timedelta(hours=1)} hours after it was due;"
+                        " cancelled"
+                    )
+                    client.set_flow_run_state(
+                        run.id, Cancelled(message=message), force=True
+                    )
+                    state, label = StateType.CANCELLED, "never started"
                 outcome: Literal["cancelled", "lost"]
                 if state in (StateType.CANCELLED, StateType.CANCELLING):
                     outcome = "cancelled"
@@ -407,12 +462,12 @@ class PrefectOrchestrator:
                     # run ended before it could record anything.
                     outcome = "lost"
                 else:
-                    continue  # scheduled, pending, running, paused: not ours to decide
+                    continue  # running, paused, or not overdue: not ours to decide
                 recorded = self.store.close_unverified(
                     item["operation_id"],
                     item["attempt_id"],
                     outcome,
-                    f"Prefect flow run ended as {label} without recording an outcome",
+                    message,
                 )
                 if recorded:
                     closed.append({**item, "outcome": outcome, "state": label})
