@@ -15,8 +15,10 @@ from unittest.mock import patch
 
 from src.adapters.prefect import (
     MEDIA_TAG,
+    STUCK_AFTER,
     PrefectOrchestrator,
     media_deployment_name,
+    refresh_deployment_name,
 )
 from src.cli.main import main
 from src.control.config import ConfigurationError, load_miroir, parse_miroir
@@ -33,6 +35,7 @@ MEDIA_JOB_VARIABLES = {"env_from": [{"secretRef": {"name": "miroir-media"}}]}
 SCREEN = {"id": "screen", "integration": "screenmemory", "settings": {}}
 # What `to_deployment` sets from the repository root, where the suite runs.
 ENTRYPOINT = "src/flows/miroir.py:sync_connection"
+REFRESH_ENTRYPOINT = "src/adapters/refresh.py:refresh_miroir"
 
 
 def closed_api() -> str:
@@ -107,7 +110,26 @@ class PrefectAdapterTests(unittest.TestCase):
         plan = self.orchestrator.plan(ws)
         self.assertEqual(
             sorted((c["action"], c["deployment"]) for c in plan),
-            [("create", "personal-health"), ("create", "personal-music")],
+            [
+                ("create", "personal--refresh"),
+                ("create", "personal-health"),
+                ("create", "personal-music"),
+            ],
+        )
+        refresh = next(c for c in plan if c["deployment"] == "personal--refresh")
+        self.assertIsNone(refresh["connection_id"])
+        self.assertEqual(
+            json.loads(json.dumps(refresh["set"])),
+            {
+                "entrypoint": REFRESH_ENTRYPOINT,
+                "parameters": {"config_path": "/miroir/miroir.json"},
+                "schedules": [
+                    {"cron": "30 * * * *", "timezone": "UTC", "day_or": True}
+                ],
+                "work_pool_name": POOL,
+                "job_variables": {"image": "ghcr.io/x/miroir:abc"},
+                "concurrency_limit": 1,
+            },
         )
         music = next(c["set"] for c in plan if c["deployment"] == "personal-music")
         self.assertEqual(
@@ -256,7 +278,11 @@ class PrefectAdapterTests(unittest.TestCase):
         actual = self.orchestrator.actual(ws)
         self.assertEqual(
             {name: d["attributes"]["entrypoint"] for name, d in actual.items()},
-            {"moved_flow-health": ENTRYPOINT, "moved_flow-music": ENTRYPOINT},
+            {
+                "moved_flow--refresh": REFRESH_ENTRYPOINT,
+                "moved_flow-health": ENTRYPOINT,
+                "moved_flow-music": ENTRYPOINT,
+            },
         )
 
         # A deployment applied before the flow's package was renamed.
@@ -354,6 +380,89 @@ class PrefectAdapterTests(unittest.TestCase):
             self.store.attempts(rebuilding.id)[0]["transformation"], "lost"
         )
         self.assertEqual(self.orchestrator.observe(ws), [])  # already closed
+
+    def test_observe_cancels_runs_that_never_started(self):
+        from prefect import get_client
+        from prefect.client.schemas.objects import StateType
+        from prefect.states import Pending, Running
+
+        ws = miroir()
+        self.converge(ws)
+        self.addCleanup(self.delete_deployments, ws)
+        scheduled, pending, running = (
+            request_sync(ws, "music", store=self.store, origin="request")
+            for _ in range(3)
+        )
+        for operation in (scheduled, pending, running):
+            self.orchestrator.submit(operation.id)
+        self.store.start_attempt(running.id, "running")
+
+        def run_id(operation):
+            return uuid.UUID(self.store.get_operation(operation.id).backend_run_id)
+
+        with get_client(sync_client=True) as client:
+            client.set_flow_run_state(run_id(pending), Pending(), force=True)
+            client.set_flow_run_state(run_id(running), Running(), force=True)
+        self.assertEqual(self.orchestrator.observe(ws), [])
+        self.assertEqual(STUCK_AFTER, timedelta(hours=6))
+
+        with patch("src.adapters.prefect.STUCK_AFTER", timedelta(0)):
+            closed = {
+                item["operation_id"]: (item["outcome"], item["state"])
+                for item in self.orchestrator.observe(ws)
+            }
+        self.assertEqual(
+            closed,
+            {
+                scheduled.id: ("cancelled", "never started"),
+                pending.id: ("cancelled", "never started"),
+            },
+        )
+        with get_client(sync_client=True) as client:
+            states = {
+                operation.id: client.read_flow_run(run_id(operation)).state.type
+                for operation in (scheduled, pending, running)
+            }
+        self.assertEqual(
+            states,
+            {
+                scheduled.id: StateType.CANCELLED,
+                pending.id: StateType.CANCELLED,
+                running.id: StateType.RUNNING,
+            },
+        )
+        [attempt] = self.store.attempts(pending.id)
+        self.assertEqual(attempt["ingestion"], "cancelled")
+        self.assertIn("after it was due", attempt["error_message"])
+
+    def test_the_refresh_flow_closes_what_refresh_closes(self):
+        from prefect import get_client
+        from prefect.states import Cancelled
+
+        from src.adapters.refresh import refresh_miroir
+
+        raw = example()
+        raw["deployment"] = DEPLOYMENT
+        path = Path(self.tmp.name) / "miroir.json"
+        path.write_text(json.dumps(raw))
+        ws = load_miroir(path)
+        self.converge(ws)
+        self.addCleanup(self.delete_deployments, ws)
+        cancelled = request_sync(ws, "music", store=self.store, origin="request")
+        self.orchestrator.submit(cancelled.id)
+        with get_client(sync_client=True) as client:
+            client.set_flow_run_state(
+                uuid.UUID(self.store.get_operation(cancelled.id).backend_run_id),
+                Cancelled(),
+                force=True,
+            )
+        url = str(self.store.engine.url)
+        with patch.dict("os.environ", {"MIROIR_METADATA_URL": url}):
+            closed = refresh_miroir(config_path=str(path))
+        self.assertEqual(
+            [(item["operation_id"], item["outcome"]) for item in closed],
+            [(cancelled.id, "cancelled")],
+        )
 
     def test_a_deferred_build_is_a_scheduled_run_of_the_same_deployment(self):
         from prefect import get_client
@@ -495,7 +604,7 @@ class PrefectAdapterTests(unittest.TestCase):
         # An installation from before the media deployment: its connections only.
         self.orchestrator.apply(
             ws,
-            [c for c in self.orchestrator.plan(ws) if c["connection_id"] is not None],
+            [c for c in self.orchestrator.plan(ws) if c["deployment"] != media],
         )
         before = self.orchestrator.actual(ws)
         self.assertNotIn(media, before)
@@ -597,7 +706,7 @@ class PrefectAdapterTests(unittest.TestCase):
         service.prepare_connection("screen")
         self.assertEqual(
             sorted(self.orchestrator.actual(service.miroir())),
-            ["prepared--media", "prepared-screen"],
+            ["prepared--media", "prepared--refresh", "prepared-screen"],
         )
 
     def test_schedules_are_validated(self):
@@ -661,7 +770,9 @@ class DeploymentSettingsTests(unittest.TestCase):
         self.assertEqual(
             {name: spec for name, spec in plain.items() if name != "m--media"}, specs
         )
-        self.assertEqual(sorted(specs), ["m-health", "m-music", "m-screen"])
+        self.assertEqual(
+            sorted(specs), ["m--refresh", "m-health", "m-music", "m-screen"]
+        )
         self.assertEqual(
             media["job_variables"],
             {
@@ -708,7 +819,8 @@ class DeploymentSettingsTests(unittest.TestCase):
         )
         # No kind with thumbnails, no media deployment.
         self.assertEqual(
-            sorted(adapter.desired(miroir())), ["personal-health", "personal-music"]
+            sorted(adapter.desired(miroir())),
+            ["personal--refresh", "personal-health", "personal-music"],
         )
 
     def test_the_media_deployment_name_is_no_connections(self):
@@ -716,18 +828,20 @@ class DeploymentSettingsTests(unittest.TestCase):
         adapter = PrefectOrchestrator(self.store, "/config.json")
         specs = adapter.desired(parse_miroir(json.dumps(with_screen("personal"))))
         self.assertIn(name, specs)
+        self.assertIn(refresh_deployment_name("personal"), specs)
         self.assertEqual(
             [spec["parameters"].get("connection_id") for spec in specs.values()].count(
                 None
             ),
-            1,
+            2,
         )
-        # `<miroir>-<connection>` would equal it only for the connection `-media`,
-        # which is not an identifier.
-        raw = with_screen("personal")
-        raw["connections"][2]["id"] = "-media"
-        with self.assertRaises(ConfigurationError):
-            parse_miroir(json.dumps(raw))
+        # `<miroir>-<connection>` would equal them only for the connections
+        # `-media` and `-refresh`, which are not identifiers.
+        for connection_id in ("-media", "-refresh"):
+            raw = with_screen("personal")
+            raw["connections"][2]["id"] = connection_id
+            with self.assertRaises(ConfigurationError):
+                parse_miroir(json.dumps(raw))
 
     def test_no_deployment_section_is_a_clear_error(self):
         adapter = PrefectOrchestrator(self.store, "/config.json")
