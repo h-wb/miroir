@@ -183,7 +183,8 @@ Running it by hand closes things without waiting.
 
 On a cluster each flow run is its own Kubernetes Job from the pinned image. The
 image is built in CI from `uv.lock` (Python 3.12, `MIROIR_CODE_REVISION`
-baked in). The Job needs the configuration and artifacts at the configured
+baked in) and runs as user and group 1000, so the configuration and artifacts
+must be writable by 1000. The Job needs the configuration and artifacts at the configured
 paths, the warehouse and metadata credentials and the master key; the media
 deployment's Jobs alone also need the bucket key. How the installation provides
 them is in
