@@ -47,11 +47,10 @@ class ListenBrainzSettings(StrictModel):
 
 @contextmanager
 def open_fetch(settings: Any, credentials: dict[str, str]) -> Iterator[Any]:
-    from dlt.sources.helpers.requests import Client
-
+    from src.integrations.http import NOT_JSON, open_session
     from src.integrations.listenbrainz.source import listenbrainz_source
 
-    with Client(raise_for_status=False).session as session:
+    with open_session("ListenBrainz", NOT_JSON) as session:
         yield listenbrainz_source(
             username=settings.username,
             access_token=credentials["access_token"],

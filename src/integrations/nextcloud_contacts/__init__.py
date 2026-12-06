@@ -57,11 +57,10 @@ class NextcloudContactsSettings(StrictModel):
 
 @contextmanager
 def open_fetch(settings: Any, credentials: dict[str, str]) -> Iterator[Any]:
-    from dlt.sources.helpers.requests import Client
-
+    from src.integrations.http import open_session
     from src.integrations.nextcloud_contacts.source import nextcloud_contacts_source
 
-    with Client(raise_for_status=False).session as session:
+    with open_session("Nextcloud") as session:
         yield nextcloud_contacts_source(
             url=settings.url,
             username=settings.username,

@@ -50,8 +50,12 @@ Resource keys, write disposition, cursor handling, and table hints live in dlt
 code, not Miroir's metadata. Keep extraction close to upstream records; reporting
 transformations belong in analysis packages.
 
-Open HTTP sessions with dlt's `Client` from `dlt.sources.helpers.requests`, as
-every bundled fetch does: it retries 429 and 5xx answers and times out.
+Open HTTP sessions with `open_session` from `src/integrations/http.py`, the only
+module that imports dlt's HTTP client: it retries 429 and 5xx answers and
+dropped connections, and times out. Pass the answers your service gives when it
+means "later" (`RATE_LIMITED`, `NOT_JSON`, or a new `Later`); the session asks
+again, and fails the fetch with a classified `IntegrationError` if the answer
+stays ([Fetches retry in one place](../decisions/2026-12-06-fetch-retries.md)).
 
 Use `IntegrationError` from `src/integrations/errors.py` for safe, classified
 credential-rejection, rate-limit, and unexpected-response diagnostics. The runner

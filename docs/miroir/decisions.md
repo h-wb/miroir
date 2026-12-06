@@ -48,7 +48,7 @@ amendment under it. Older entries say "workspace" (renamed Miroir by 014) and
 | [025](#025--legacy-per-source-loads-are-retired-run_dbt-stays-for-the-mart-schemas) | Legacy per-source loads are retired; `run_dbt` stays for the mart schemas | Accepted; `run_dbt` part superseded by 042 |
 | [026](#026--native-dlt-resources-are-the-connector-authoring-boundary) | Native dlt resources are the connector authoring boundary | Accepted |
 | [027](#027--shared-connector-diagnostics-and-revision-checked-connection-edits) | Shared connector diagnostics and revision-checked connection edits | Accepted; scope superseded for GitHub by 028 |
-| [028](#028--github-uses-native-rest-resources-dependencies-and-incremental-lag) | GitHub uses native REST resources, dependencies, and incremental lag | Accepted |
+| [028](#028--github-uses-native-rest-resources-dependencies-and-incremental-lag) | GitHub uses native REST resources, dependencies, and incremental lag | Accepted; where its retry rule lives revised by [Fetches retry in one place](../decisions/2026-12-06-fetch-retries.md) |
 | [029](#029--the-prefect-adapter-describes-deployments-in-prefects-own-attributes) | The Prefect adapter describes deployments in Prefect's own attributes | Accepted |
 | | [029 amendment — Plan compares the entrypoint](#029-amendment--plan-compares-the-entrypoint) | Accepted |
 | [030](#030--a-local-agent-delivers-device-sources-through-the-receiving-url) | A local agent delivers device sources through the receiving URL | Accepted |

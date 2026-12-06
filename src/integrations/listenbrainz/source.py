@@ -11,8 +11,9 @@ from dlt.sources.helpers.rest_client.paginators import BasePaginator
 from dlt.sources.rest_api import EndpointResource, RESTAPIConfig, rest_api_source
 
 PAGE_SIZE = 1000
-# ListenBrainz serves an HTML bot check (HTTP 200) to clients paging too fast,
-# which breaks full refreshes; ~124 pages at this pace is ~3 minutes
+# ListenBrainz serves an HTML bot check (HTTP 200) to clients paging too fast;
+# pacing avoids most, the session retries the rest (NOT_JSON). ~124 pages at
+# this pace is ~3 minutes
 PAGE_PAUSE_S = 1.5
 
 

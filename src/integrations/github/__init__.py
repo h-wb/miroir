@@ -26,17 +26,10 @@ class GitHubSettings(StrictModel):
 
 @contextmanager
 def open_fetch(settings: Any, credentials: dict[str, str]) -> Iterator[Any]:
-    from dlt.sources.helpers.requests import Client
-
-    from src.integrations.errors import is_rate_limited
     from src.integrations.github.source import github_source
+    from src.integrations.http import RATE_LIMITED, open_session
 
-    with Client(
-        raise_for_status=False,
-        retry_condition=lambda response, error: (
-            response is not None and is_rate_limited(response)
-        ),
-    ).session as session:
+    with open_session("GitHub", RATE_LIMITED) as session:
         yield github_source(
             username=settings.username,
             access_token=credentials["access_token"],
