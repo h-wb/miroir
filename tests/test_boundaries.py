@@ -60,6 +60,8 @@ _ONLY = {
     "pillow_heif": f"{_MEDIA}.decoder",
     "boto3": f"{_MEDIA}.s3",
     "botocore": f"{_MEDIA}.s3",
+    # A fetch opens its session there, so every connector retries the same way.
+    "dlt.sources.helpers.requests": "src.integrations.http",
 }
 _IMAGE_LIBRARIES = ("PIL", "pillow_heif")
 _DECODER = f"{_MEDIA}.decoder"

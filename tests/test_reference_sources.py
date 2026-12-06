@@ -356,6 +356,65 @@ class ReferenceSourceTests(unittest.TestCase):
             self.pipeline(connection).run(source)
         self.assertEqual(min_ts, ["1577836799", "1709999999"])
 
+    def listenbrainz_answers(self, *pages):
+        """Answer each request with the next page; past the last, a bot check."""
+        answers = list(pages)
+        requests_made = []
+
+        def respond(session, request, **kwargs):
+            if urlsplit(request.url).hostname != "api.listenbrainz.org":
+                raise requests.ConnectionError("only ListenBrainz answers")
+            requests_made.append(request.url)
+            response = requests.Response()
+            response.status_code = 200
+            response.request = request
+            response.url = request.url
+            if answers and (body := answers.pop(0)) is not None:
+                response.headers["Content-Type"] = "application/json"
+                response._content = json.dumps(body).encode()
+            else:
+                response.headers["Content-Type"] = "text/html"
+                response._content = b"<html>Are you a bot?</html>"
+            return response
+
+        return respond, requests_made
+
+    def test_listenbrainz_tries_a_bot_check_page_again(self):
+        connection = self.api_connections()[0]
+        listen = {"listened_at": 1710000000, "recording_msid": "a"}
+        respond, requests_made = self.listenbrainz_answers(
+            None, {"payload": {"listens": [listen]}}
+        )
+        with (
+            patch.object(requests.Session, "send", respond),
+            patch.dict(os.environ, {"RUNTIME__REQUEST_BACKOFF_FACTOR": "0"}),
+            open_fetch(connection, {"access_token": "t"}) as source,
+        ):
+            self.pipeline(connection).run(source)
+        self.assertEqual(len(requests_made), 2)
+        self.assertEqual(requests_made[0], requests_made[1])
+        self.assertEqual(self.count(connection, "listens"), 1)
+
+    def test_listenbrainz_fails_classified_when_the_bot_check_stays(self):
+        from src.control.runner import failure_kind
+
+        connection = self.api_connections()[0]
+        respond, requests_made = self.listenbrainz_answers()
+        environment = {
+            "RUNTIME__REQUEST_BACKOFF_FACTOR": "0",
+            "RUNTIME__REQUEST_MAX_ATTEMPTS": "3",
+        }
+        with (
+            patch.object(requests.Session, "send", respond),
+            patch.dict(os.environ, environment),
+            self.assertRaises(Exception) as raised,
+            open_fetch(connection, {"access_token": "t"}) as source,
+        ):
+            self.pipeline(connection).run(source)
+        self.assertEqual(len(requests_made), 3)
+        self.assertEqual(failure_kind(raised.exception), "unexpected_response")
+        self.assertNotIn("bot", str(raised.exception))
+
     def test_source_requires_explicit_credentials(self):
         connection = parse_miroir(json.dumps(example())).connections[0]
         with self.assertRaises(ValueError), open_fetch(connection, {}):

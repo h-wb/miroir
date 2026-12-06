@@ -26,12 +26,10 @@ class BikeShareSettings(StrictModel):
 
 @contextmanager
 def open_fetch(settings: Any, credentials: dict[str, str]) -> Iterator[Any]:
-    from dlt.sources.helpers.requests import Client
-
     from src.integrations.bikeshare.source import bikeshare
+    from src.integrations.http import open_session
 
-    with Client(raise_for_status=False).session as session:
-        session.verify = settings.verify_tls
+    with open_session("Bike Share", verify=settings.verify_tls) as session:
         yield bikeshare(
             member_id=credentials["member_id"],
             authorization_token=credentials["authorization_token"],

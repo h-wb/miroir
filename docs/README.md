@@ -34,6 +34,7 @@ What is deployed and how to operate it:
 | [A native client starts as MiroirKit](decisions/2026-11-30-native-client.md) | A Swift client tested against fixtures from the viewer API (2026-11-30) |
 | [Credentials without fnox](decisions/2026-12-05-no-fnox-credentials.md) | Credentials are in Miroir's store or an env reference; the fnox reference and its Proton Pass copies go (2026-12-05) |
 | [Refresh runs on its own](decisions/2026-12-05-scheduled-refresh.md) | An hourly Prefect deployment runs `refresh`, which also cancels runs that never started (2026-12-05) |
+| [Fetches retry in one place](decisions/2026-12-06-fetch-retries.md) | Every fetch opens its session in one module, where a connector names the answers that mean "later" (2026-12-06) |
 | [Writing an integration](miroir/integrations.md) | How a connector is written and tested |
 | [Observability](observability.md) | How Miroir tells a quiet source from a broken one; metrics and alert rules |
 | [Operations](operations.md) | Adding a device source or an analysis, commands from a checkout, symptoms and failures seen |
