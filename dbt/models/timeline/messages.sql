@@ -228,6 +228,26 @@ conversations_of as (
     from message_links
     group by 1
 ),
+-- Messages can hold one file several times under new attachment guids; a
+-- message shows a name and size once, the copy with thumbnails first.
+attachment_files as (
+    select distinct on (
+        a.message_guid,
+        case when a.transfer_name is null or a.total_bytes is null then a.guid else a.transfer_name end,
+        case when a.transfer_name is not null then a.total_bytes end
+    )
+        a.*, m.thumbnail_status, m.thumbnail_w360, m.thumbnail_w1280
+    from message_attachments a
+    left join lateral {{ files.record }} m on true
+    where not {{ messages_is_link_preview('a.transfer_name') }}
+    order by
+        a.message_guid,
+        case when a.transfer_name is null or a.total_bytes is null then a.guid else a.transfer_name end,
+        case when a.transfer_name is not null then a.total_bytes end,
+        coalesce(m.thumbnail_status = 'made', false) desc,
+        {{ apple_time('a.created_date', seconds_only=true) }} nulls last,
+        a.guid
+),
 attachment_items as (
     select
         a.message_guid,
@@ -238,13 +258,11 @@ attachment_items as (
             'mime_type', a.mime_type,
             'bytes', a.total_bytes,
             'transfer_name', a.transfer_name,
-            'media_status', m.thumbnail_status,
-            'thumbnail_w360', m.thumbnail_w360,
-            'thumbnail_w1280', m.thumbnail_w1280
+            'media_status', a.thumbnail_status,
+            'thumbnail_w360', a.thumbnail_w360,
+            'thumbnail_w1280', a.thumbnail_w1280
         ) order by {{ apple_time('a.created_date', seconds_only=true) }} nulls last, a.transfer_name nulls last, a.guid) as items
-    from message_attachments a
-    left join lateral {{ files.record }} m on true
-    where not {{ messages_is_link_preview('a.transfer_name') }}
+    from attachment_files a
     group by 1
 ),
 reaction_rows as (
