@@ -304,6 +304,11 @@ What it relies on here:
   chat's people are in `chat_handles`.
 - A message's attachments have no order in what is sent; the timeline orders them
   by creation time (`created_date`), then `transfer_name`, then guid.
+- Messages can hold one file several times under new attachment guids, after a
+  download again for instance. The timeline shows a message's attachments of one
+  `transfer_name` and `total_bytes` once: the copy with thumbnails, or else the
+  earliest. One without a name or size is always shown. The `messages` package's
+  `attachments` table keeps every row.
 - `media_objects`, written by the derive worker, joins on `media_key` with kind
   `attachments`: each attachment carries its file's thumbnail status and sizes,
   or nulls (unknown) until the worker has recorded it.

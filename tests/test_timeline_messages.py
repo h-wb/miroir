@@ -1009,6 +1009,35 @@ class TimelineMessagesTests(TimelineMessagesFixture):
             [("f1.jpeg", None, None)],
         )
 
+        # Copies of one file under new guids show once, the one with thumbnails;
+        # the same name at another size, or without a name, is another file.
+        copy = {"transfer_name": "IMG_0007.HEIC", "total_bytes": 2000}
+        step(
+            [
+                *message("v2", 62, alex, me=True, handle=ALEX, text="￼￼￼￼￼"),
+                *(
+                    row("message_attachment", message_guid="v2", attachment_guid=g)
+                    for g in ("c1", "c2", "c3", "c4", "c5")
+                ),
+                *(
+                    row("attachment", guid=g, media_key=f"{g}.heic", **fields)
+                    for g, fields in (
+                        ("c1", copy),
+                        ("c2", copy),
+                        ("c3", {**copy, "total_bytes": 3000}),
+                        ("c4", {}),
+                        ("c5", {}),
+                    )
+                ),
+            ],
+            "copies",
+        )
+        guids = "jsonb_path_query_array(attachments, '$[*].guid')"
+        self.assertEqual(row_of("v2", guids), (["c1", "c3", "c4", "c5"],))
+        self.media_record(deliveries, "c2.heic")
+        step(None, "a copy's thumbnails")
+        self.assertEqual(row_of("v2", guids), (["c2", "c3", "c4", "c5"],))
+
         # A renamed contact renames old messages' sender without rewriting them.
         settled = stamps()
         renamed = ALEX_CARD.replace("N:Example;Alex;", "N:Example;Alexandra;")
