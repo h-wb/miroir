@@ -181,9 +181,10 @@ is not closed by `refresh`: cancel it in Prefect.
 ([Refresh runs on its own](../decisions/2026-12-05-scheduled-refresh.md)).
 Running it by hand closes things without waiting.
 
-On a cluster each flow run is its own Kubernetes Job from the pinned image. The
-image is built in CI from `uv.lock` (Python 3.12, `MIROIR_CODE_REVISION`
-baked in) and runs as user and group 1000, so the configuration and artifacts
+On a cluster each flow run is its own Kubernetes Job from the server's image,
+unless `deployment.image` names another. The image is built in CI from
+`uv.lock` (Python 3.12, with `MIROIR_CODE_REVISION` and `MIROIR_BUILD_IMAGE`,
+the reference it is published under, baked in) and runs as user and group 1000, so the configuration and artifacts
 must be writable by 1000. The Job needs the configuration and artifacts at the configured
 paths, the warehouse and metadata credentials and the master key; the media
 deployment's Jobs alone also need the bucket key. How the installation provides

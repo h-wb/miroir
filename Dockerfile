@@ -36,9 +36,12 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     DBT_SEND_ANONYMOUS_USAGE_STATS=false \
     MIROIR_PREFECT_CONFIG_PATH=/miroir/data/miroir/miroir.json
-# Set by CI to the commit the image was built from; recorded on every attempt.
-ARG MIROIR_CODE_REVISION=unknown
-ENV MIROIR_CODE_REVISION=${MIROIR_CODE_REVISION}
+# Set by CI to the commit the image was built from, recorded on every attempt.
+# The image it is published as, which flow runs run by default, is empty
+# without one, so a local build plans nothing on an image that does not exist.
+ARG MIROIR_CODE_REVISION
+ENV MIROIR_CODE_REVISION=${MIROIR_CODE_REVISION:-unknown} \
+    MIROIR_BUILD_IMAGE=${MIROIR_CODE_REVISION:+ghcr.io/h-wb/miroir:sha-${MIROIR_CODE_REVISION}}
 # Numeric, so a pod's runAsNonRoot can verify it. dlt and Prefect keep their
 # state under the home directory; dbt writes to a temporary directory.
 USER 1000:1000
