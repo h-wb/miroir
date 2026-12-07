@@ -16,6 +16,7 @@ back coroutines instead of results.
 """
 
 import json
+import os
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -154,6 +155,16 @@ def _entrypoint(name: str) -> str:
     return deployment.entrypoint
 
 
+def _published_image() -> str:
+    """The image this code was published as, so flow runs run what plans them."""
+    if image := os.environ.get("MIROIR_BUILD_IMAGE"):
+        return image
+    raise OperationError(
+        "No image for flow runs: set deployment.image in the configuration, "
+        "or plan from a published Miroir image"
+    )
+
+
 def _owned(attributes: Any) -> dict[str, Any]:
     """The owned attributes as JSON, in Prefect's serialization."""
     return {
@@ -195,8 +206,9 @@ class PrefectOrchestrator:
         }
         if declared.image:
             job_variables["image"] = declared.image
-        if "image" in job_variables:
-            media_job_variables["image"] = job_variables["image"]
+        elif "image" not in job_variables:
+            job_variables["image"] = _published_image()
+        media_job_variables["image"] = job_variables["image"]
         tags = ["miroir", self._tag(miroir)]
         refresh = refresh_deployment_name(miroir.id)
         specs: dict[str, DeploymentSpec] = {

@@ -5,6 +5,7 @@ No worker runs: flow runs stay scheduled unless a test sets their state.
 
 import io
 import json
+import os
 import tempfile
 import unittest
 import uuid
@@ -562,7 +563,7 @@ class PrefectAdapterTests(unittest.TestCase):
     def test_a_deployment_prefect_rejects_on_create_is_a_readable_error(self):
         raw = example()
         raw["id"] = "rejected"
-        raw["deployment"] = {"work_pool": "missing-pool"}
+        raw["deployment"] = {**DEPLOYMENT, "work_pool": "missing-pool"}
         ws = parse_miroir(json.dumps(raw))
         with self.assertRaisesRegex(
             OperationError, 'Work pool "missing-pool" not found'
@@ -743,10 +744,39 @@ class DeploymentSettingsTests(unittest.TestCase):
             spec["job_variables"],
             {"namespace": "from-config", "image": "ghcr.io/h-wb/miroir:sha-config"},
         )
-        bare = miroir(deployment={"work_pool": "config-pool"})
+        published = "ghcr.io/h-wb/miroir:sha-published"
+        with patch.dict(os.environ, {"MIROIR_BUILD_IMAGE": published}):
+            self.assertEqual(
+                next(iter(adapter.desired(declared).values()))["job_variables"],
+                {"namespace": "from-config", "image": "ghcr.io/h-wb/miroir:sha-config"},
+            )
+
+    def test_without_an_image_flow_runs_run_the_planning_servers(self):
+        adapter = PrefectOrchestrator(self.store, "/config.json")
+        published = "ghcr.io/h-wb/miroir:sha-published"
+        bare = parse_miroir(json.dumps(with_screen("m", {"work_pool": "pool"})))
+        with patch.dict(os.environ, {"MIROIR_BUILD_IMAGE": published}):
+            specs = adapter.desired(bare)
+            pinned = adapter.desired(
+                miroir(
+                    deployment={
+                        "work_pool": "pool",
+                        "job_variables": {"image": "from-job-variables"},
+                    }
+                )
+            )
         self.assertEqual(
-            next(iter(adapter.desired(bare).values()))["job_variables"], {}
+            {spec["job_variables"]["image"] for spec in specs.values()}, {published}
         )
+        self.assertEqual(
+            {spec["job_variables"]["image"] for spec in pinned.values()},
+            {"from-job-variables"},
+        )
+        with (
+            patch.dict(os.environ, {"MIROIR_BUILD_IMAGE": ""}),
+            self.assertRaisesRegex(OperationError, "deployment.image"),
+        ):
+            adapter.desired(bare)
 
     def test_the_media_deployment_has_its_own_job_variables(self):
         adapter = PrefectOrchestrator(self.store, "/config.json")
@@ -889,7 +919,7 @@ class OrchestrationCliTests(unittest.TestCase):
         self.addCleanup(store.engine.dispose)
         store.migrate()
         config = json.loads(self.config.read_text())
-        config["deployment"] = {"work_pool": POOL}
+        config["deployment"] = DEPLOYMENT
         self.config.write_text(json.dumps(config))
         ws = load_miroir(self.config)
         unverified = request_sync(ws, "music", store=store, origin="request")

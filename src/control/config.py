@@ -217,7 +217,8 @@ class Deployment(StrictModel):
     """
 
     work_pool: str = Field(min_length=1, max_length=100)
-    # The image flow runs execute; a digest-pinned tag (ghcr.io/h-wb/miroir:sha-…).
+    # The image flow runs execute (ghcr.io/h-wb/miroir:sha-…); None runs the
+    # image of the server that plans them.
     image: str | None = None
     # Job variables for the work pool (e.g. the namespace); None falls back to
     # the environment default, an empty object replaces it with nothing.

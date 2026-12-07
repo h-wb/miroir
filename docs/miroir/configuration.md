@@ -26,7 +26,7 @@ never echo a value. The installation's file is not in git; a synthetic one is
   "connections": [],
   "analyses": [],
   "links": {"prefect_ui": "https://prefect.example", "metabase": "https://metabase.example"},
-  "deployment": {"work_pool": "miroir-k8s", "image": "ghcr.io/h-wb/miroir:sha-<full-commit>"},
+  "deployment": {"work_pool": "miroir-k8s"},
   "media": {"endpoint": "http://garage.example:3900", "bucket": "miroir-media"}
 }
 ```
@@ -91,8 +91,11 @@ deployment's job variables. `media_job_variables`, optional, is merged over
 those of `job_variables`; `image` is always the connections'), the one derive runs use
 (decision 033 amendment): a reference the work pool's template resolves, such as
 `{"env_from": [{"secretRef": {"name": "miroir-media"}}]}`, never the key itself,
-since Prefect stores job variables. On a cluster, pin an image by `sha-` tag or digest:
-a registry mirror can serve stale mutable tags. Without the section, requests
+since Prefect stores job variables. Without an image, flow runs run the image
+of the server that plans them, and a checkout, which has none, refuses to plan
+([Flow runs run the server's image](../decisions/2026-12-07-flow-run-image.md)).
+An image named here wins; pin it by `sha-` tag or digest: a registry mirror can
+serve stale mutable tags. Without the section, requests
 run as local subprocesses. How deployments are planned: [Prefect](runs.md#prefect).
 
 `links.prefect_ui` and `links.metabase` give the interface its links to runs and
