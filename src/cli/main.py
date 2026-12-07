@@ -784,5 +784,9 @@ def _serve(args: argparse.Namespace, miroir: Any, store: Any, secrets: Any) -> i
         # of the installation (package split, steps 6 and 8).
         viewer = viewer_settings(timeline, service.miroir, lambda: object_store)
         app = web_app(service, token, metrics_token=metrics_token, viewer=viewer)
+    if orchestrator is not None:
+        from src.adapters.prefect import set_up_logging
+
+        set_up_logging()
     uvicorn.run(app, host=args.host, port=args.port)
     return 0

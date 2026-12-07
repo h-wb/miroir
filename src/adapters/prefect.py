@@ -56,6 +56,17 @@ UNAVAILABLE = (
 )
 
 
+def set_up_logging() -> None:
+    """Let Prefect configure logging now, before the server configures its own.
+
+    Prefect configures logging the first time it is imported, and its
+    configuration resets every `uvicorn.*` logger to Prefect's server level.
+    Left to the first request that reaches Prefect, that silenced the server's
+    access log for the rest of the process.
+    """
+    import prefect.main  # noqa: F401
+
+
 def _readable_errors(function: Callable[P, R]) -> Callable[P, R]:
     """Prefect failures as product errors; an unreachable or refusing Prefect is
     OrchestratorUnavailable, so callers can ask to try again later."""

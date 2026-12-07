@@ -65,6 +65,21 @@ from src.cli.main import main
 code = main(sys.argv[1:])
 print(json.dumps({"code": code, "served": len(served), "modules": sorted(sys.modules)}))
 """
+# Serves as uvicorn does, configuring its logging first, then reaches Prefect as
+# the first request that plans, applies or submits does.
+LOGGING_PROBE = """
+import json, logging, sys
+import uvicorn
+def run(app, **options):
+    uvicorn.Config(app, **options)
+    from prefect import get_client
+    access = logging.getLogger("uvicorn.access")
+    logs = access.isEnabledFor(logging.INFO) and bool(access.handlers)
+    print(json.dumps({"access_log": logs}))
+uvicorn.run = run
+from src.cli.main import main
+main(sys.argv[1:])
+"""
 # What neither the viewer alone nor its reading of the configuration loads.
 NOT_IN_VIEW = (
     "src.control.service",
@@ -162,6 +177,24 @@ class EntryPointProbeTests(unittest.TestCase):
         # Its header's links come from the viewer's declaration, and nothing else.
         self.assertEqual(viewer, ["src.viewer", "src.viewer.navigation"])
         self.assertNotIn("PIL", {m.split(".")[0] for m in found["modules"]})
+
+    def test_the_access_log_outlives_the_first_request_that_reaches_prefect(self):
+        self.config.write_text(
+            json.dumps(CONFIG | {"deployment": {"work_pool": "pool", "image": "x:1"}})
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", LOGGING_PROBE, "--config", str(self.config)]
+            + ["serve", "--without-viewer"]
+            + ["--metadata", f"sqlite:///{self.root / 'metadata.sqlite'}"]
+            + ["--artifacts", str(self.root / "artifacts")],
+            cwd=ROOT,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        found = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(found, {"access_log": True})
 
     def test_serve_with_no_option_still_serves_the_viewer_and_reads_its_settings(self):
         refused = self.serve(MIROIR_TIMELINE_DATABASE_URL="not a url")
